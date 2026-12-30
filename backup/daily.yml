@@ -1,0 +1,70 @@
+# Copy this file to .github/workflows/daily.yml in the PRIVATE backup repository, and daily.mjs to its top folder.
+# Every day it saves a backup, which also keeps the free database awake. Only when that backup is safely in this
+# repository does it empty what was deleted 30 days ago. GitHub sends an email when something fails.
+name: Daily
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only say what would happen
+        type: boolean
+        default: true
+
+permissions:
+  contents: write # to save the backup in this repository
+
+concurrency:
+  group: daily
+  cancel-in-progress: false
+
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    env:
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+    steps:
+      - name: Stop if this repository is public, because everyone could see your photos
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PRIVATE="$(gh api "repos/$GITHUB_REPOSITORY" --jq .private || true)"
+          if [ "$PRIVATE" = "false" ]; then
+            echo "This repository is not private. Open Settings, General, Change visibility, and make it private. Nothing was saved."
+          elif [ "$PRIVATE" != "true" ]; then
+            echo "Could not check whether this repository is private, so nothing was saved. It tries again tomorrow."
+          fi
+          [ "$PRIVATE" = "true" ]
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm install --no-save --no-package-lock --ignore-scripts @supabase/supabase-js@2.121.0
+      - name: Back up
+        id: backup
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: if [ "$DRY_RUN" = "true" ]; then node daily.mjs --dry-run; else node daily.mjs; fi
+      - name: Save the backup in this repository
+        id: save
+        # Runs even when a photo was missing, because that must not stop the others from being saved.
+        if: ${{ !cancelled() && steps.backup.outcome != 'skipped' && env.DRY_RUN != 'true' }}
+        run: |
+          mkdir -p tables photos
+          find tables photos -name '*.part' -delete
+          git add --all -- tables photos
+          if git diff --cached --quiet; then echo "Nothing new to save."; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit --quiet -m "Backup $(date -u +%F)"
+          git push
+      - name: Remove what was deleted 30 days ago
+        # Never before the backup has arrived. It also skips anything that is not completely in the backup.
+        if: ${{ !cancelled() && (steps.save.outcome == 'success' || (env.DRY_RUN == 'true' && steps.backup.outcome == 'success')) }}
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: if [ "$DRY_RUN" = "true" ]; then node daily.mjs --clean-up --dry-run; else node daily.mjs --clean-up; fi

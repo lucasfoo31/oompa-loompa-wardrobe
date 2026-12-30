@@ -1,0 +1,10 @@
+# Only a name for this folder. Which project it belongs to is set by "supabase link".
+project_id = "oompa-loompa-wardrobe"
+
+# The Shortcut has no login. It proves itself with a secret upload token instead.
+[functions.ingest]
+verify_jwt = false
+
+# Checks the login itself, so the browser's pre-flight request can get through.
+[functions.label-item]
+verify_jwt = false
