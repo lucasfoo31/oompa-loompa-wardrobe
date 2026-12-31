@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { BackendProvider } from '../../data/hooks'
@@ -7,6 +7,7 @@ import { memoryBackend } from '../../data/memoryBackend'
 import { ProfileProvider } from '../profile/ProfileContext'
 import { AddSheet } from './AddSheet'
 
+vi.mock('../../processing/browser', async (real) => ({ ...(await real<object>()), withoutPlace: async (f: File) => new File(['clean'], `${f.name}-clean.jpg`, { type: 'image/jpeg' }) }))
 const pictures = [1, 2, 3, 4, 5].map((n) => new File(['x'.repeat(n)], `${n}.png`, { type: 'image/png', lastModified: n }))
 let sent: string[]
 let broken: Set<string>
@@ -25,7 +26,7 @@ function open() {
     <BackendProvider value={backend}><QueryClientProvider client={new QueryClient()}><ProfileProvider>
       <AddSheet onAdded={onAdded} onClose={onClose} />
     </ProfileProvider></QueryClientProvider></BackendProvider>)
-  return { backend, onAdded, onClose, user: userEvent.setup(), picker: container.querySelector<HTMLInputElement>('input[type=file]')! }
+  return { backend, onAdded, onClose, user: userEvent.setup(), picker: container.querySelector<HTMLInputElement>('input[data-for=closet]')!, forGemini: container.querySelector<HTMLInputElement>('input[data-for=gemini]')! }
 }
 beforeEach(() => {
   sent = []
@@ -93,4 +94,46 @@ test('the same picture can be chosen again', async () => {
   expect(picker.files).toHaveLength(0)
   await user.upload(picker, pictures[0])
   await waitFor(async () => expect(await backend.listItems()).toHaveLength(2))
+})
+
+const share = vi.fn(async (_what: ShareData) => {})
+function phone() {
+  share.mockClear()
+  Object.assign(navigator, { canShare: () => true, share })
+}
+test('several photos can be made ready for Gemini, each with the words for its kind of clothes, and without its place', async () => {
+  phone()
+  const { user, forGemini, backend } = open()
+  await user.upload(forGemini, pictures.slice(0, 2))
+  const [first, second] = await screen.findAllByRole('listitem', { name: /^Photo/ })
+  await user.selectOptions(within(first).getByLabelText('Type'), 'bottom')
+  await user.selectOptions(within(first).getByLabelText('Color'), 'blue')
+  await user.click(within(first).getByRole('button', { name: 'Send to Gemini' }))
+  const what = share.mock.calls[0][0]
+  expect(what.files!.map((f) => f.name)).toEqual(['1.png-clean.jpg'])
+  expect(what.text).toMatch(/pair of trousers/)
+  expect(what.text).toMatch(/true color is blue/)
+  expect(await within(first).findByText('Sent')).toBeInTheDocument()
+  expect(within(second).queryByText('Sent')).toBeNull()
+  expect(sent).toEqual([]) // nothing goes to the closet yet
+  expect(await backend.listItems()).toEqual([])
+})
+test('a photo can be sent without choosing anything, and sent again', async () => {
+  phone()
+  const { user, forGemini } = open()
+  await user.upload(forGemini, pictures[0])
+  await user.click(await screen.findByRole('button', { name: 'Send to Gemini' }))
+  expect(share.mock.calls[0][0].text).toMatch(/online-store product picture/)
+  await user.click(await screen.findByRole('button', { name: 'Send again' }))
+  expect(share).toHaveBeenCalledTimes(2)
+})
+test('a photo can be taken off the list', async () => {
+  const { user, forGemini } = open()
+  await user.upload(forGemini, pictures.slice(0, 2))
+  await user.click((await screen.findAllByRole('button', { name: 'Remove' }))[0])
+  expect(screen.getAllByRole('listitem', { name: /^Photo/ })).toHaveLength(1)
+})
+test('warns that an AI can change logos and words', () => {
+  open()
+  expect(screen.getByText(/check logos and words/i)).toBeInTheDocument()
 })

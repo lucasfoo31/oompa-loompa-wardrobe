@@ -1,7 +1,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import { secretKey } from '../_shared/key.ts'
 import { handleIngest } from './handler.ts'
 
-const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+const db = createClient(Deno.env.get('SUPABASE_URL')!, secretKey((name) => Deno.env.get(name)))
 const files = db.storage.from('wardrobe')
 
 Deno.serve((req) =>

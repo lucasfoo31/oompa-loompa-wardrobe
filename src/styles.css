@@ -144,6 +144,12 @@ ol.steps { list-style: decimal; } ul.steps { list-style: disc; }
 .backdrops button[aria-pressed='true'] { outline: 2px solid var(--ink); outline-offset: -7px; }
 .ends { display: flex; justify-content: space-between; font-size: 13px; }
 .hint { color: var(--soft); font-size: 14px; }
+.add-step { display: grid; gap: 10px; padding-block: 4px 18px; }
+.add-step + .add-step { padding-top: 18px; border-top: 1px solid var(--line); }
+.for-gemini { display: grid; gap: 18px; }
+.for-gemini > li { display: grid; grid-template-columns: 64px 1fr; gap: 12px; align-items: start; }
+.for-gemini li > div { display: grid; gap: 10px; min-width: 0; }
+.add-ends { display: flex; align-items: center; justify-content: space-between; min-height: 32px; color: var(--soft); font-size: 14px; }
 
 .welcome { display: grid; align-content: center; gap: 16px; max-width: 420px; min-height: 100dvh; margin: auto; padding: 24px; }
 .choose { display: grid; gap: 12px; margin-top: 8px; }

@@ -1,5 +1,10 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useChange, useOnline } from '../../data/hooks'
+import { TYPE_NAMES, capital } from '../../domain/names'
+import { promptFor } from '../../domain/prompts'
+import { COLORS, type Color, ITEM_TYPES, type ItemType } from '../../domain/types'
+import { withoutPlace } from '../../processing/browser'
+import { SendPicture } from '../../ui/SendPicture'
 import { Sheet } from '../../ui/Sheet'
 import { useProfile } from '../profile/ProfileContext'
 
@@ -39,32 +44,101 @@ export function AddSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (
 
   return (
     <Sheet title="Add clothes" onClose={onClose}>
-      <ol className="steps">
-        <li>Take a photo of each item.</li>
-        <li>In Photos, select them all and tap Share.</li>
-        <li>Choose <strong>Add to Closet</strong>. They appear here, cut out. Tap each one to choose its type and color.</li>
-      </ol>
-      <h3>Bought it online?</h3>
-      <p>Use the shop's picture where nobody is wearing it, and share it the same way. A screenshot works too.</p>
-      <h3>For the cleanest cut-outs</h3>
-      <ul className="steps">
-        <li>Use daylight from a window, with the ceiling light off.</li>
-        <li>Keep your own shadow off the item.</li>
-        <li>Smooth it out on a plain surface in a different color.</li>
-        <li>Close zips and buttons all the way up.</li>
-      </ul>
-      <input ref={picker} type="file" accept="image/*" multiple hidden onChange={(e) => {
-        const files = [...(e.target.files ?? [])]
-        e.target.value = '' // otherwise choosing the same picture again does nothing
-        choose(files)
-      }} />
-      {!add.isPending && total > 0 && (left.length
-        ? <p role="alert">Added {added.length} of {total}. {pictures(left.length)} didn't upload.</p>
-        : <p role="status">Added {pictures(added.length)}.</p>)}
-      {!add.isPending && left.length > 0 && <button className="primary" disabled={!online} onClick={() => add.mutate({ added, left })}>Try again</button>}
-      <button disabled={!online || add.isPending} onClick={() => picker.current?.click()}>
-        {add.isPending ? `Adding… ${added.length} of ${total}` : 'Add pictures that are already cut out'}
-      </button>
+      <section className="add-step">
+        <h3>1. Make a shop picture</h3>
+        <p>Gemini irons your photo and puts it on green. Send one piece at a time, paste the words that were copied, and save the picture it makes.</p>
+        <p className="hint">Lay the whole piece flat, close zips and buttons, and hold the phone straight above it.</p>
+        <ForGemini />
+      </section>
+      <section className="add-step">
+        <h3>2. Add the finished pictures</h3>
+        <p>Choose them all at once. The green goes away by itself, and then you choose each type and color.</p>
+        <p className="hint">An AI can make mistakes: check logos and words before you add a picture.</p>
+        <input ref={picker} data-for="closet" type="file" accept="image/*" multiple hidden onChange={(e) => {
+          const files = [...(e.target.files ?? [])]
+          e.target.value = '' // otherwise choosing the same picture again does nothing
+          choose(files)
+        }} />
+        {!add.isPending && total > 0 && (left.length
+          ? <p role="alert">Added {added.length} of {total}. {pictures(left.length)} didn't upload.</p>
+          : <p role="status">Added {pictures(added.length)}.</p>)}
+        {!add.isPending && left.length > 0 && <button className="primary" disabled={!online} onClick={() => add.mutate({ added, left })}>Try again</button>}
+        <button className={left.length ? undefined : 'primary'} disabled={!online || add.isPending} onClick={() => picker.current?.click()}>
+          {add.isPending ? `Adding… ${added.length} of ${total}` : 'Add finished pictures'}
+        </button>
+      </section>
+      <section className="add-step">
+        <h3>From a shop?</h3>
+        <p>That needs no Gemini. Take the picture where nobody is wearing it, tap Share and choose <strong>Add to Closet</strong>. A screenshot works too.</p>
+      </section>
     </Sheet>
+  )
+}
+
+/** Photos of someone's own clothes, on their way to Gemini. They are not kept: they are still in the phone's own photos. */
+function ForGemini() {
+  const picker = useRef<HTMLInputElement>(null)
+  const [photos, setPhotos] = useState<{ id: string; photo: File }[]>([])
+  return (
+    <>
+      <input ref={picker} data-for="gemini" type="file" accept="image/*" multiple hidden onChange={(e) => {
+        const files = [...(e.target.files ?? [])]
+        e.target.value = ''
+        setPhotos((now) => [...now, ...files.map((photo) => ({ id: crypto.randomUUID() as string, photo }))])
+      }} />
+      {photos.length > 0 && (
+        <ul className="for-gemini">
+          {photos.map(({ id, photo }, i) => <OnePhoto key={id} name={`Photo ${i + 1}`} photo={photo} onRemove={() => setPhotos((now) => now.filter((p) => p.id !== id))} />)}
+        </ul>
+      )}
+      <button className={photos.length ? undefined : 'primary'} onClick={() => picker.current?.click()}>{photos.length ? 'Choose more photos' : 'Choose photos'}</button>
+    </>
+  )
+}
+
+function OnePhoto({ name, photo, onRemove }: { name: string; photo: File; onRemove: () => void }) {
+  const [type, setType] = useState<ItemType | null>(null)
+  const [color, setColor] = useState<Color | null>(null)
+  const [ready, setReady] = useState<File | 'failed' | null>(null)
+  const [url, setUrl] = useState('')
+  const [sent, setSent] = useState(false)
+  useEffect(() => {
+    let current = true, made = ''
+    withoutPlace(photo).then((file) => {
+      if (!current) return
+      setReady(file)
+      setUrl(made = URL.createObjectURL(file))
+    }, (error) => {
+      console.warn('Could not read a photo', error)
+      if (current) setReady('failed')
+    })
+    return () => {
+      current = false
+      if (made) URL.revokeObjectURL(made)
+    }
+  }, [photo])
+  return (
+    <li aria-label={name}>
+      <span className="tile small">{url ? <img src={url} alt="" /> : <span className={ready ? undefined : 'loading'} aria-hidden="true" />}</span>
+      <div>
+        <div className="pair">
+          <label>Type
+            <select value={type ?? ''} onChange={(e) => setType((e.target.value || null) as ItemType | null)}>
+              <option value="">Any</option>
+              {ITEM_TYPES.map((t) => <option key={t} value={t}>{TYPE_NAMES[t].many}</option>)}
+            </select>
+          </label>
+          <label>Color
+            <select value={color ?? ''} onChange={(e) => setColor((e.target.value || null) as Color | null)}>
+              <option value="">As it is</option>
+              {COLORS.map((c) => <option key={c} value={c}>{capital(c)}</option>)}
+            </select>
+          </label>
+        </div>
+        {ready === 'failed' ? <p role="alert">This photo couldn't be opened.</p>
+          : <SendPicture file={ready} words={promptFor(type, color)} label={sent ? 'Send again' : 'Send to Gemini'} primary={!sent} onSent={() => setSent(true)} />}
+        <p className="add-ends"><span>{sent && 'Sent'}</span><button className="quiet" onClick={onRemove}>Remove</button></p>
+      </div>
+    </li>
   )
 }

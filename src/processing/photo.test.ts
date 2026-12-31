@@ -411,3 +411,19 @@ test('without automatic labels, items that wait for a type and color are left al
   expect(await byHand.listPending()).toEqual([])
   expect(await deps.listPending()).toHaveLength(1)
 })
+
+test('a picture on a flat green background is cut out by the app itself, whatever came along as the cut-out', async () => {
+  const green = solid(300, 400, [63, 163, 77, 255])
+  for (let y = 100; y < 300; y++) for (let x = 75; x < 225; x++) green.data.set([26, 33, 52, 255], (y * 300 + x) * 4)
+  for (const cut of [green, cutout()]) {
+    const { item, problem } = await process({ ...cut, data: cut.data.slice() }, { ...green, data: green.data.slice() })
+    expect(problem).toBeNull()
+    expect(item).toMatchObject({ clean: true, altPhoto: null })
+    expect(item.crop!.w).toBeGreaterThan(148)
+    expect(item.crop!.w).toBeLessThan(175)
+    await backend.removeFiles([]) // the next one is looked at alone
+    files.clear()
+    backend = memoryBackend({ files })
+    deps = queueDeps(backend, () => {})
+  }
+})

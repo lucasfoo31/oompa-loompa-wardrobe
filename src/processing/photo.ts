@@ -9,6 +9,7 @@ import { cropPixels, cutPhoto, maskFrom, moveZip, placeMask, scaleMask } from '.
 import { composite } from './mask'
 import type { QueueDeps } from './queue'
 import { borderColor, isScreenshot, studioColor, takeShadow } from './shop'
+import { cutScreen } from './screen'
 
 const EDGE = 2 // pixels of floor color to trim, at the saved size
 const LONG_SIDE = 1200 // of a picture as it is normally read
@@ -113,6 +114,11 @@ export function queueDeps(backend: Backend, onChange: () => void): QueueDeps {
       const paths = uploads(item.id)
       const files = { cutout: await backend.readFile(paths.cutout), original: await backend.readFile(paths.original) }
       const cutout = await readPixels(files.cutout), original = await readPixels(files.original)
+      const green = cutScreen(original) // made shop-ready by an AI, which was asked for this background
+      if (green) {
+        const photo = await savePhoto(backend, item.id, composite(green, new Uint8ClampedArray(green.width * green.height).fill(255)), maskFrom(green), { adjust: null, zip: null, clean: true })
+        if (photo) return { photo, problem: null }
+      }
       const fits = sameShape(cutout, original)
       if (!fits) keepUpload.add(item.id)
 

@@ -3,6 +3,7 @@ import { useBackend, useChange, useOnline, useProfiles } from '../../data/hooks'
 import { PROFILE_NAMES } from '../../domain/names'
 import { outfitName } from '../../domain/outfitFilters'
 import type { Item, Outfit, ProfileId } from '../../domain/types'
+import { SendPicture } from '../../ui/SendPicture'
 import { Sheet } from '../../ui/Sheet'
 import { ItemPicture } from '../closet/ItemGrid'
 import { OutfitPreview } from '../gallery/OutfitPreview'
@@ -127,7 +128,6 @@ function Send({ outfit, items, photo }: { outfit: Outfit; items: Item[]; photo: 
   const backend = useBackend()
   const [file, setFile] = useState<File | 'failed' | null>(null)
   const [round, setRound] = useState(0)
-  const [byHand, setByHand] = useState(false)
   const worn = outfit.layers.map((l) => items.find((i) => i.id === l.itemId))
   const same = JSON.stringify([outfit.layers, worn.map((i) => i && [i.imagePath, i.zip])])
   useEffect(() => {
@@ -141,18 +141,6 @@ function Send({ outfit, items, photo }: { outfit: Outfit; items: Item[]; photo: 
     // `same` says everything about the clothes that matters here.
   }, [backend, photo, same, round])
 
-  async function send() {
-    if (!(file instanceof File)) return
-    const what = { files: [file], text: PROMPT }
-    if (!navigator.canShare?.(what)) return setByHand(true)
-    // Not every app takes the words along with a picture, so they can be pasted too.
-    navigator.clipboard?.writeText(PROMPT).catch(() => {})
-    try {
-      await navigator.share(what)
-    } catch (error) {
-      if ((error as Error).name !== 'AbortError') setByHand(true) // closing the menu is no problem
-    }
-  }
   if (file === 'failed') return (
     <>
       <p role="alert">The pictures could not be loaded. Check your connection.</p>
@@ -161,26 +149,8 @@ function Send({ outfit, items, photo }: { outfit: Outfit; items: Item[]; photo: 
   )
   return (
     <>
-      <button className="primary" disabled={!file} onClick={() => void send()}>{file ? 'Send to ChatGPT or Gemini' : 'Getting the picture ready…'}</button>
+      <SendPicture file={file} words={PROMPT} label="Send to ChatGPT or Gemini" />
       <p className="hint">This sends the photo to the app you choose. What to ask is copied, so you can paste it there.</p>
-      {byHand && file && <ByHand file={file} />}
     </>
-  )
-}
-
-/** For a computer, or a phone that cannot share pictures. */
-function ByHand({ file }: { file: File }) {
-  const [url, setUrl] = useState('')
-  useEffect(() => {
-    const made = URL.createObjectURL(file)
-    setUrl(made)
-    return () => URL.revokeObjectURL(made)
-  }, [file])
-  return (
-    <div className="tryon-hand" role="status">
-      <p>This device can't send it by itself. Save the picture, open the app you want, and paste the words below.</p>
-      <a className="button" href={url} download={file.name}>Save the picture</a>
-      <textarea readOnly rows={5} aria-label="What to ask" value={PROMPT} onFocus={(e) => e.target.select()} />
-    </div>
   )
 }

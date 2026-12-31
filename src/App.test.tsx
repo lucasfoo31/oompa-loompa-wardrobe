@@ -239,12 +239,13 @@ test('changing a back photo says the old one goes, and that the separate item go
   expect(screen.getByRole('dialog')).toHaveTextContent('It replaces the back photo you have now.')
   expect(screen.getByRole('dialog')).toHaveTextContent('"New back" stops being a separate item.')
 })
-test('the add button explains the Shortcut and gives photo tips', async () => {
-  const { user } = open()
+test('the add button explains both ways: a shop picture made of an own photo, and a shop picture as it is', async () => {
+  const { user } = open([])
   await user.click(await screen.findByRole('button', { name: 'Add clothes' }))
-  const sheet = await screen.findByRole('dialog')
-  expect(sheet).toHaveTextContent('Add to Closet')
-  expect(sheet).toHaveTextContent(/daylight/i)
+  const sheet = within(await screen.findByRole('dialog', { name: 'Add clothes' }))
+  for (const text of [/Gemini irons your photo/, /The green goes away by itself/, /Add to Closet/, /straight above/]) expect(sheet.getAllByText(text).length).toBeGreaterThan(0)
+  expect(sheet.getByRole('button', { name: 'Choose photos' })).toBeEnabled()
+  expect(sheet.getByRole('button', { name: 'Add finished pictures' })).toBeEnabled()
 })
 test('the bar at the bottom leads to each page and marks the current one', async () => {
   const { user } = open()

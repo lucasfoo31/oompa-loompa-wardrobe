@@ -33,6 +33,21 @@ export async function readPixels(file: Blob, longSide = LONG_SIDE): Promise<Pixe
   return pixels
 }
 
+/** A copy of a photo for another app: the right way up, not larger than needed, and without the place and time a phone hides in it. */
+export async function withoutPlace(photo: File, longSide = 2000): Promise<File> {
+  const bitmap = await createImageBitmap(photo, { imageOrientation: 'from-image' })
+  const [w, h] = fit(bitmap.width, bitmap.height, longSide)
+  const canvas = draw(w, h, (c) => {
+    c.imageSmoothingQuality = 'high'
+    c.drawImage(bitmap, 0, 0, w, h)
+  })
+  bitmap.close()
+  const copy = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.92))
+  release(canvas)
+  if (!copy) throw new Error('This photo could not be read')
+  return new File([copy], 'clothes.jpg', { type: 'image/jpeg' })
+}
+
 const imageData = (p: Pixels) => new ImageData(new Uint8ClampedArray(p.data), p.width, p.height)
 
 export function resize(pixels: Pixels, longSide: number): Pixels {

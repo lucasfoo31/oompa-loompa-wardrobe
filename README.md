@@ -81,7 +81,7 @@ npx supabase functions deploy ingest
 
 New clothes wait at the top of the closet until you choose their type and color.
 
-The upload function needs `SUPABASE_SERVICE_ROLE_KEY`. Supabase gives it to every function by itself, so you normally do nothing. If you ever switch off the old API keys in Supabase, uploads stop working until that key exists again.
+The upload function also needs your secret key. Supabase gives it to every function by itself, under the name `default`, so you normally do nothing. If you ever delete that key, uploads stop working until there is a new one called `default`.
 
 #### Automatic labels (off)
 
