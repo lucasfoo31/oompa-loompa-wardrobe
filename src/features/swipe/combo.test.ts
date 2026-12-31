@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
 import { makeItem } from '../../test/makeItem'
+import { LONG, SHORT } from '../../test/sleeves'
 import { NO_PICKS, comboOf, rowItems } from './combo'
 
 const tee = makeItem({ id: 'tee', createdAt: '2026-12-01T00:00:00Z' }), dress = makeItem({ id: 'dress', type: 'dress', createdAt: '2026-12-05T00:00:00Z' })
@@ -47,4 +48,24 @@ test('a shirt chosen in one row is left out of the other', () => {
   expect(ids(rowItems(all, 'jumper', 'both', [], { ...NO_PICKS, top: 'shirt' }))).toEqual([])
   expect(ids(rowItems(all, 'top', 'both', [], { ...NO_PICKS, jumper: 'shirt' }))).toEqual(['tee'])
   expect(ids(rowItems(all, 'top', 'both', [], { ...NO_PICKS, top: 'shirt' })).sort()).toEqual(['shirt', 'tee'])
+})
+
+const neck = { x: 0.5, y: 0.02, width: 0.3, depth: 0.03, hood: 0 }
+const short = makeItem({ id: 'short', fit: { v: 3, tilt: 0, neck, chest: 0.56, hem: { x: 0.5, y: 0.97, width: 0.57 }, sleeves: SHORT } })
+const thermal = makeItem({ id: 'thermal', fit: { v: 3, tilt: 0, neck, chest: 0.8, hem: { x: 0.5, y: 0.97, width: 0.59 }, sleeves: LONG } })
+test('long-sleeved tops can be chosen as the layer under a T-shirt', () => {
+  const all = [short, thermal, jeans]
+  expect(ids(rowItems(all, 'base', 'both', []))).toEqual(['thermal'])
+  expect(ids(rowItems(all, 'top', 'both', [])).sort()).toEqual(['short', 'thermal']) // or worn on its own
+  expect(comboOf({ ...NO_PICKS, top: 'short', base: 'thermal' }, all)).toEqual({ top: short, base: thermal })
+})
+test('the layer under a T-shirt is left out while there is no T-shirt over it, without forgetting it', () => {
+  const all = [short, thermal, dress]
+  expect(comboOf({ ...NO_PICKS, base: 'thermal' }, all)).toEqual({})
+  expect(comboOf({ ...NO_PICKS, top: 'dress', base: 'thermal' }, all)).toEqual({ dress })
+})
+test('one thermal is not worn over itself', () => {
+  const all = [short, thermal]
+  expect(ids(rowItems(all, 'top', 'both', [], { ...NO_PICKS, base: 'thermal' }))).toEqual(['short'])
+  expect(ids(rowItems(all, 'base', 'both', [], { ...NO_PICKS, top: 'thermal' }))).toEqual([])
 })

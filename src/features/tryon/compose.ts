@@ -1,7 +1,7 @@
 import type { Backend } from '../../data/backend'
 import { loadPhoto } from '../../data/hooks'
 import { heightOf, CANVAS } from '../../domain/placement'
-import { seenPart } from '../../domain/fit'
+import { neckHole, piecesOf } from '../../domain/base'
 import type { Item, Layer } from '../../domain/types'
 import { drawOrder } from '../../domain/zip'
 import { drawBack, drawFront, makeInside } from '../zip/drawZip'
@@ -67,18 +67,28 @@ export async function tryOnPicture(backend: Backend, personPath: string, layers:
   c.clip()
   for (const { layer, item, part } of drawn) {
     const width = Math.round(layer.width), height = Math.max(1, Math.round(heightOf(layer.width, item)))
-    const piece = drawPiece(photos[paths.indexOf(item.imagePath!)], item, layer, part, width, height), seen = seenPart(layer, layers, items)
-    c.save()
-    c.translate(left + layer.x, layer.y)
-    c.rotate((layer.rotation * Math.PI) / 180)
-    c.translate(-width / 2, -height / 2)
-    if (seen) {
-      c.beginPath()
-      seen.forEach(({ x, y }, i) => (i ? c.lineTo(x * width, y * height) : c.moveTo(x * width, y * height)))
-      c.clip()
+    const piece = drawPiece(photos[paths.indexOf(item.imagePath!)], item, layer, part, width, height), hole = neckHole(layer, layers, items)
+    if (hole) {
+      const p = piece.getContext('2d')!
+      p.globalCompositeOperation = 'destination-out'
+      p.beginPath()
+      p.ellipse(hole.x * width, hole.y * height, hole.across * width, hole.down * height, 0, 0, 2 * Math.PI)
+      p.fill()
     }
-    c.drawImage(piece, 0, 0)
-    c.restore()
+    for (const { layer: at, seen } of piecesOf(layer, layers, items)) {
+      const w = at.width, h = heightOf(at.width, item)
+      c.save()
+      c.translate(left + at.x, at.y)
+      c.rotate((at.rotation * Math.PI) / 180)
+      c.translate(-w / 2, -h / 2)
+      if (seen) {
+        c.beginPath()
+        seen.forEach(({ x, y }, i) => (i ? c.lineTo(x * w, y * h) : c.moveTo(x * w, y * h)))
+        c.clip()
+      }
+      c.drawImage(piece, 0, 0, w, h)
+      c.restore()
+    }
     empty(piece)
   }
   // JPEG, because every app can open it.

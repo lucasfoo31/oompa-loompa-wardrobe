@@ -3,6 +3,7 @@ import { onCanvas, seenPart } from '../../domain/fit'
 import { CANVAS, heightOf, layOut, placeCombo } from '../../domain/placement'
 import type { Fit, Item, ItemType, Layer } from '../../domain/types'
 import { makeItem } from '../../test/makeItem'
+import { LONG, SHORT } from '../../test/sleeves'
 import { addItem, isTidy, moveInPile, pieceAt, pieceToPinch, pinched, removeItem, swapItem, swapsFor, tidyUp, within, zipIsFree } from './arrange'
 
 type Spot = { x: number; y: number }
@@ -303,4 +304,30 @@ test('a shirt worn open over a top can become a jumper or another open shirt, an
   const all = [tee, open, linen, jumper, jeans], ids = (layers: Layer[]) => swapsFor(open, layers, all, 'oompa').map((i) => i.id).sort()
   expect(ids(layOut([tee, open, jeans]))).toEqual(['jumper', 'linen'])
   expect(ids(layOut([open, jeans]))).toEqual(['linen', 'top'])
+})
+
+const cut = (chest: number, hem: number, sleeves = SHORT): Fit => ({ v: 3, tilt: 0, neck: { x: 0.5, y: 0.02, width: 0.3, depth: 0.03, hood: 0 }, chest, hem: { x: 0.5, y: 0.97, width: hem }, sleeves })
+const short = piece('top', 740, 810, { id: 'short', fit: cut(0.56, 0.57) }), thermal = piece('top', 807, 850, { id: 'thermal', fit: cut(0.8, 0.59, LONG) })
+test('a thermal that is added goes under the T-shirt, and a T-shirt over the thermal, also when things were moved by hand', () => {
+  const all = [short, thermal, jeans]
+  for (const [first, second] of [[short, thermal], [thermal, short]]) {
+    const tidy = layOut([first, jeans]), byHand = tidy.map((l) => (l.itemId === first.id ? { ...l, x: l.x + 60, y: l.y - 30 } : l))
+    for (const layers of [tidy, byHand]) {
+      const done = addItem(layers, second, all), at = (id: string) => done.find((l) => l.itemId === id)!
+      expect(at('thermal').z).toBe(at('short').z - 1)
+      expect(Math.abs(at('thermal').x - at('short').x)).toBeLessThan(12)
+      if (layers === byHand) expect(at(first.id)).toMatchObject({ x: byHand.find((l) => l.itemId === first.id)!.x, open: 0 })
+    }
+  }
+})
+test('an outfit with a thermal is tidy, and taking the thermal off leaves the rest', () => {
+  const all = [short, thermal, jeans, shoes], layers = layOut(all)
+  expect(isTidy(layers, all)).toBe(true)
+  expect(removeItem(layers, 'thermal', all).map((l) => l.itemId).sort()).toEqual(['bottom', 'shoes', 'short'])
+})
+test('a thermal under a T-shirt swaps with other thermals, and the T-shirt with other T-shirts', () => {
+  const all = [short, thermal, { ...short, id: 'short2' }, { ...thermal, id: 'thermal2' }], layers = layOut([short, thermal])
+  expect(swapsFor(thermal, layers, all, 'oompa').map((i) => i.id)).toEqual(['thermal2'])
+  expect(swapsFor(short, layers, all, 'oompa').map((i) => i.id)).toEqual(['short2'])
+  expect(swapsFor(short, layOut([short]), all, 'oompa').map((i) => i.id).sort()).toEqual(['short2', 'thermal', 'thermal2'])
 })

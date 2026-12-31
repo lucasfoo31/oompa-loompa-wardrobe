@@ -7,6 +7,7 @@ import { memoryBackend } from '../../data/memoryBackend'
 import { placeCombo } from '../../domain/placement'
 import type { Item } from '../../domain/types'
 import { makeItem } from '../../test/makeItem'
+import { LONG, SHORT } from '../../test/sleeves'
 import { NO_PICKS } from './combo'
 
 const tee = makeItem({ id: 'tee', name: 'Tee', createdAt: '2026-12-05T00:00:00Z' }), polo = makeItem({ id: 'polo', name: 'Polo', createdAt: '2026-12-04T00:00:00Z' })
@@ -392,4 +393,25 @@ test('a piece brought to Create is not put back after it was taken off and the p
   act(() => history.back())
   await screen.findByRole('heading', { name: 'Create an outfit' })
   expect(look()).toEqual([])
+})
+
+const neck = { x: 0.5, y: 0.02, width: 0.3, depth: 0.03, hood: 0 }
+const short = makeItem({ id: 'short', name: 'Short', width: 740, height: 810, fit: { v: 3, tilt: 0, neck, chest: 0.56, hem: { x: 0.5, y: 0.97, width: 0.57 }, sleeves: SHORT }, createdAt: '2026-12-09T00:00:00Z' })
+const thermal = makeItem({ id: 'thermal', name: 'Thermal', width: 807, height: 850, fit: { v: 3, tilt: 0, neck, chest: 0.8, hem: { x: 0.5, y: 0.97, width: 0.59 }, sleeves: LONG }, createdAt: '2026-12-08T00:00:00Z' })
+test('a thermal goes under the chosen T-shirt, and the row says when it does not count', async () => {
+  const { user } = open({ items: [short, thermal, dress, jeans] })
+  const under = 'Under the T-shirt'
+  expect(within(await row(under)).getByText('Choose a T-shirt first')).toBeInTheDocument()
+  await swipe('Top or dress', 1)
+  await waitFor(() => expect(look()).toEqual(['short']))
+  expect(within(await row(under)).queryByText('Choose a T-shirt first')).toBeNull()
+  await user.click(within(await row(under)).getByRole('button', { name: 'Thermal' }))
+  await waitFor(() => expect([...new Set(look())]).toEqual(['short', 'thermal']))
+  const order = [...document.querySelectorAll<HTMLElement>('.look [data-part="front"]')].map((el) => el.dataset.item)
+  expect(order.at(-1)).toBe('short')
+})
+test('without long-sleeved tops there is no row for them', async () => {
+  open()
+  await row('Top or dress')
+  expect(screen.queryByRole('group', { name: 'Under the T-shirt' })).toBeNull()
 })

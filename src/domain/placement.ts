@@ -1,3 +1,4 @@
+import { goesOnBase, isBase, underTee } from './base'
 import { asSeen, wear, widthOver } from './fit'
 import { type Item, type ItemType, type Layer, isAccessory } from './types'
 import { goesOver } from './zip'
@@ -5,7 +6,7 @@ import { goesOver } from './zip'
 /** An outfit's own units. Layer x and y are the middle of an item; its height follows from its photo. */
 export const CANVAS = { w: 1000, h: 1250 }
 /** What the swipe rows can hold. A dress takes the place of a top. */
-export type Combo = { jacket?: Item; jumper?: Item; top?: Item; dress?: Item; bottom?: Item; shoes?: Item }
+export type Combo = { jacket?: Item; jumper?: Item; top?: Item; /** What is worn under a T-shirt. */ base?: Item; dress?: Item; bottom?: Item; shoes?: Item }
 
 // The most room each kind of item gets. About 6 units are 1 cm, so clothes keep their real sizes next to
 // each other. Small accessories are drawn larger than life so they can be seen.
@@ -80,6 +81,12 @@ function group(items: Item[]): Placed[] {
  *  a second layer beside the top, and small things in a tidy group at the side. The order they come in does not matter
  *  much: it only decides which of two of a kind comes first. */
 export function layOut(items: Item[]): Layer[] {
+  // A thermal goes with its T-shirt, and never takes a place of its own.
+  const tee = items.find(goesOnBase), base = tee && (items.slice(0, items.indexOf(tee)).findLast(isBase) ?? items.find(isBase))
+  if (!base || !tee) return layOutOuter(items)
+  return layOutOuter(items.filter((i) => i !== base), { base, tee })
+}
+function layOutOuter(items: Item[], below?: { base: Item; tee: Item }): Layer[] {
   const of = (...types: (ItemType | null)[]) => items.filter((i) => types.includes(i.type))
   const [main, ...moreBottoms] = of('bottom').map((i) => sized(i))
   const [shoes, ...moreShoes] = of('shoes').map((i) => sized(i))
@@ -139,6 +146,13 @@ export function layOut(items: Item[]): Layer[] {
   }
   const clothes = [main, ...moreBottoms, ...piles.flat()].filter((p) => !!p)
   dress([main, ...moreBottoms, ...piles.flat()].filter((p) => !!p))
+  // Under its T-shirt, now that the T-shirt has its place. From here on its sleeves need room too.
+  for (const pile of below ? piles : []) {
+    const at = pile.findIndex((p) => p.item === below!.tee), tee = pile[at]
+    if (!tee) continue
+    const l = underTee({ itemId: tee.item.id, x: tee.x, y: tee.y, width: tee.wide, rotation: tee.turn, z: 0, open: 0 }, tee.item, below!.base)
+    pile.splice(at, 0, { item: below!.base, x: l.x, y: l.y, w: 0, h: 0, wide: l.width, turn: l.rotation, open: 0, ...asSeen(l, below!.base) })
+  }
   Object.assign(wide, around(center))
   const beside = main ?? inner // what hands, shoes and small things go by
   /** A coat that hangs far over the trousers. Hands stay where they are, and things go beside whichever is wider. */
@@ -279,6 +293,6 @@ function fit(pieces: Placed[], clothes: Placed[], atHem?: Placed, legs = 0) {
 }
 
 /** Lays out what was chosen in the rows. */
-export function placeCombo({ jacket, jumper, top: shirt, dress, bottom: legs, shoes }: Combo, accessories: Item[] = []): Layer[] {
-  return layOut([dress ?? shirt, jumper, jacket, legs, shoes, ...accessories].filter((item) => !!item))
+export function placeCombo({ jacket, jumper, base, top: shirt, dress, bottom: legs, shoes }: Combo, accessories: Item[] = []): Layer[] {
+  return layOut([dress ?? shirt, base, jumper, jacket, legs, shoes, ...accessories].filter((item) => !!item))
 }

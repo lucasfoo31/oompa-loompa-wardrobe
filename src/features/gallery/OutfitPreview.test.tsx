@@ -1,10 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { render, screen } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { BackendProvider } from '../../data/hooks'
 import { memoryBackend } from '../../data/memoryBackend'
+import { layOut } from '../../domain/placement'
 import type { Item, Layer } from '../../domain/types'
 import { makeItem } from '../../test/makeItem'
+import { LONG, SHORT } from '../../test/sleeves'
 import { OutfitPreview } from './OutfitPreview'
 
 // jsdom cannot draw. What a zip looks like is checked by eye; here only what is on the page matters.
@@ -49,4 +51,19 @@ test('an item with no zip ignores how open it is, and one without a photo does n
   const shown = show([makeItem({ id: 'tee', imagePath: null, thumbPath: null, width: null, height: null })], [layer('tee', 0, { open: 1 })])
   expect(shown).toHaveLength(1)
   expect(shown[0].querySelector('canvas')).toBeNull()
+})
+
+test('a thermal under a T-shirt is cut to what can be seen and lies in its shade, and the T-shirt is open at the neck', () => {
+  const neck = { x: 0.5, y: 0.02, width: 0.3, depth: 0.03, hood: 0 }, fit = (chest: number, sleeves = SHORT) => ({ v: 3, tilt: 0, neck, chest, hem: { x: 0.5, y: 0.97, width: 0.58 }, sleeves })
+  const items = [makeItem({ id: 'tee', width: 740, height: 810, fit: fit(0.56) }), makeItem({ id: 'thermal', width: 807, height: 850, fit: fit(0.8, LONG) })]
+  const drawn = show(items, layOut(items)), [thermal, , , tee] = drawn
+  expect(drawn.map((el) => el.dataset.item)).toEqual(['thermal', 'thermal', 'thermal', 'tee']) // two sleeves and a collar
+  expect(thermal.style.clipPath).toMatch(/^polygon/)
+  expect(thermal.style.filter).toMatch(/brightness/)
+  expect(tee.style.maskImage).toMatch(/radial-gradient/)
+  expect(tee.style.filter).toBe('')
+  const same = items.map((i) => ({ ...i, color: 'black' as const })), light = (el: HTMLElement) => Number(el.style.filter.match(/brightness\((.+?)\)/)![1])
+  cleanup()
+  const [black] = show(same, layOut(same)) // black on black would be one piece
+  expect(light(black)).toBeGreaterThan(1.2)
 })

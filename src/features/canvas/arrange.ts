@@ -1,4 +1,5 @@
-import { inPhoto, inside as isInside, onCanvas, putOver, putUnder, seenPart } from '../../domain/fit'
+import { inPhoto, inside as isInside, onCanvas, putOver, putUnder } from '../../domain/fit'
+import { goesOnBase, isBase, onBase, piecesOf as piecesOfLayer, teeOver, underTee } from '../../domain/base'
 import { CANVAS, heightOf, layOut } from '../../domain/placement'
 import { closetSections } from '../../domain/sections'
 import { type Item, type ItemType, type Layer, type ProfileId, isAccessory } from '../../domain/types'
@@ -36,8 +37,8 @@ export function pinched(from: Layer, item: Item, { scale, turn, dx, dy }: { scal
 }
 
 const FROM_INSIDE: (ItemType | null)[] = ['bottom', 'shoes', 'top', 'dress', 'jumper', 'jacket']
-/** A shirt with buttons goes over other tops and over a dress, but under a jumper. */
-const rank = (item?: Item) => (!item || small(item.type) ? FROM_INSIDE.length : item.type === 'top' && goesOver(item) ? FROM_INSIDE.indexOf('dress') + 0.5 : FROM_INSIDE.indexOf(item.type))
+/** A shirt with buttons goes over other tops and over a dress, but under a jumper. A thermal goes under other tops. */
+const rank = (item?: Item) => (!item || small(item.type) ? FROM_INSIDE.length : item.type === 'top' && goesOver(item) ? FROM_INSIDE.indexOf('dress') + 0.5 : isBase(item) ? FROM_INSIDE.indexOf('top') - 0.5 : FROM_INSIDE.indexOf(item.type))
 const piecesOf = (layers: Layer[], items: Item[]) => layers.flatMap((l) => items.find((i) => i.id === l.itemId) ?? [])
 const inOrder = (layers: Layer[]) => [...layers].sort((a, b) => a.z - b.z)
 
@@ -109,8 +110,9 @@ export function addItem(layers: Layer[], item: Item, items: Item[]): Layer[] {
   // What it is worn with stays where it is, and the new piece goes to it. A closed jacket opens, or the shirt would not be seen.
   const isWorn = (l?: Layer) => (l && ['top', 'dress', 'jumper', 'jacket'].includes(items.find((i) => i.id === l.itemId)?.type ?? '') ? l : undefined)
   const [under, over] = [isWorn(order[above - 1]), isWorn(order[above])], itemOf = (l: Layer) => items.find((i) => i.id === l.itemId)!
-  const worn = small(item.type) ? null : (under && putOver(added, item, under, itemOf(under))) || (over && putUnder(added, item, over, itemOf(over)))
-  if (worn && over && !over.open) order[above] = { ...over, open: 1 }
+  const worn = small(item.type) ? null : over && isBase(item) && goesOnBase(itemOf(over)) ? underTee(over, itemOf(over), item)
+    : under && goesOnBase(item) && isBase(itemOf(under)) ? onBase(under, itemOf(under), item) : (under && putOver(added, item, under, itemOf(under))) || (over && putUnder(added, item, over, itemOf(over)))
+  if (worn && over && goesOver(itemOf(over)) && !over.open) order[above] = { ...over, open: 1 }
   order.splice(above, 0, within(small(item.type) ? freeSpot(added, item, layers, items) : worn || inside(added, item), item))
   return order.map((l, z) => ({ ...l, z }))
 }
@@ -143,7 +145,9 @@ export function swapsFor(item: Item, layers: Layer[], items: Item[], owner: Prof
   const own = layers.find((l) => l.itemId === item.id)
   const isOver = item.type === 'jumper' || (item.type === 'top' && goesOver(item)
     && piecesOf(layers.filter((l) => own && l.z < own.z), items).some((i) => i.type === 'top' || i.type === 'dress'))
-  const fits = (i: Item) => (isOver ? i.type === 'jumper' || (i.type === 'top' && goesOver(i)) : i.type === item.type)
+  // A thermal under a T-shirt makes way for another one, and so does the T-shirt over it.
+  const isUnder = !!own && !!teeOver(own, layers, items), hasBase = !!own && layers.some((l) => teeOver(l, layers, items)?.layer === own)
+  const fits = (i: Item) => (isUnder ? isBase(i) : hasBase ? goesOnBase(i) : isOver ? i.type === 'jumper' || (i.type === 'top' && goesOver(i)) : i.type === item.type)
   const offered = items.filter((i) => item.type && fits(i) && i.status === 'ready' && !i.deletedAt && !layers.some((l) => l.itemId === i.id))
   return [true, false].flatMap((mine) => closetSections(offered.filter((i) => (i.owner === owner) === mine)).flatMap((s) => s.items))
 }
@@ -193,10 +197,10 @@ export function pieceAt(p: Point, layers: Layer[], items: Item[], cloth: Cloth):
   const front = drawOrder(layers, items).filter((d) => d.part === 'front').reverse()
   const hit = front.find(({ layer, item }) => {
     if (small(item.type)) return inBox(p, layer, item, FINGER)
-    const { u, v } = inPhoto(p, layer, item)
-    if (!inBox(p, layer, item) || !cloth(item.id, u, v)) return false
-    const seen = seenPart(layer, layers, items) // the rest is hidden by the jacket over it
-    return !seen || isInside(seen, u, v)
+    return piecesOfLayer(layer, layers, items).some(({ layer: at, seen }) => { // the rest is hidden by what is worn over it
+      const { u, v } = inPhoto(p, at, item)
+      return inBox(p, at, item) && cloth(item.id, u, v) && (!seen || isInside(seen, u, v))
+    })
   })
   return hit?.item.id ?? null
 }

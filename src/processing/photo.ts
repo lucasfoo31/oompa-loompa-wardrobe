@@ -1,6 +1,7 @@
 import type { Backend } from '../data/backend'
 import { CLOTHES } from '../domain/fit'
-import { FIT_VERSION, findFit } from '../domain/outline'
+import { FIT_VERSION } from '../domain/outline'
+import { findSleeves, measure } from '../domain/sleeves'
 import type { Adjust, Item, Photo, Zip } from '../domain/types'
 import { NO_ADJUST } from './adjust'
 import { type Pixels, alphaBounds, hasTransparency, padCrop, spreadColor, trimEdge } from './alpha'
@@ -27,7 +28,7 @@ export async function savePhoto(
   const photo: Photo = {
     imagePath: `${base}-image.webp`, thumbPath: `${base}-thumb.webp`,
     originalPath: keep.originalPath ?? `${base}-original.webp`,
-    width: cut.image.width, height: cut.image.height, crop: cut.crop, zip: keep.zip, adjust: keep.adjust, fit: findFit(cut.image),
+    width: cut.image.width, height: cut.image.height, crop: cut.crop, zip: keep.zip, adjust: keep.adjust, fit: measure(cut.image),
     clean: keep.clean ?? false,
   }
   await backend.writeFile(photo.imagePath, await toWebp(spreadColor(cut.image), 88))
@@ -165,10 +166,13 @@ export function queueDeps(backend: Backend, onChange: () => void, recognize?: Re
       const failed = tried().filter((path) => items.some((i) => i.thumbPath === path))
       let found = false
       for (const { id, type, status, checkReason, deletedAt, fit, imagePath, thumbPath } of items) {
-        if (fit?.v === FIT_VERSION || deletedAt || !imagePath || !thumbPath || !CLOTHES.includes(type) || failed.includes(thumbPath)) continue
+        // Clothes were measured before anyone looked for sleeves. Only those are added, so nothing in an outfit moves.
+        const onlySleeves = fit?.v === FIT_VERSION && type === 'top' && fit.sleeves === undefined
+        if ((fit?.v === FIT_VERSION && !onlySleeves) || deletedAt || !imagePath || !thumbPath || !CLOTHES.includes(type) || failed.includes(thumbPath)) continue
         if (status === 'incoming' || (label && checkReason === 'waiting_label')) continue // the queue is still working on it
         try {
-          const measured = findFit(await readPixels(await backend.readFile(thumbPath)))
+          const picture = await readPixels(await backend.readFile(thumbPath))
+          const measured = onlySleeves ? { ...fit!, sleeves: findSleeves(picture, fit!) } : measure(picture)
           if (!measured) failed.push(thumbPath)
           if (measured || fit) found = (await backend.updateItem(id, { fit: measured }, { imagePath })) || found
         } catch (error) {

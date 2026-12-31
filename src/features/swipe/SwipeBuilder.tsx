@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useBackend, useItems, useOnline } from '../../data/hooks'
+import { goesOnBase } from '../../domain/base'
 import { describeItem } from '../../domain/names'
 import { placeCombo } from '../../domain/placement'
 import { accessoriesFor } from '../../domain/sections'
@@ -49,7 +50,7 @@ function SwipeBuilder({ items }: { items: Item[] }) {
   if (stay.owner !== owner) setStay({ owner, ids: now })
   else if (now.some((id) => !stay.ids.includes(id))) setStay({ owner, ids: [...new Set([...stay.ids, ...now])] })
   const combo = comboOf(picks, items)
-  const worn = [combo.jacket, combo.jumper, combo.dress ?? combo.top, combo.bottom, combo.shoes].filter((i) => !!i)
+  const worn = [combo.jacket, combo.jumper, combo.dress ?? combo.top, combo.base, combo.bottom, combo.shoes].filter((i) => !!i)
   const extras = extrasOf(draft.extras, items)
   const layers = placeCombo(combo, extras)
   // A swipe past several pieces is one undo step, and so is each tap.
@@ -114,10 +115,10 @@ function SwipeBuilder({ items }: { items: Item[] }) {
         <button className="quiet" aria-label="Start from a blank canvas" onClick={() => openCanvas({})}>Blank canvas</button>
       </div>
       <div className="look-rows" onPointerDown={settle}>
-        {ROWS.map(({ id, name, empty }) => (
+        {ROWS.map(({ id, name, empty }) => ({ id, name, empty, offered: rowItems(items, id, owner, stay.ids, picks) })).filter(({ id, offered }) => id !== 'base' || offered.length).map(({ id, name, empty, offered }) => (
           <SwipeRow
-            key={id} name={name} empty={empty} items={rowItems(items, id, owner, stay.ids, picks)} chosen={picks[id]}
-            off={id === 'bottom' && combo.dress ? 'Not with a dress' : undefined} onChoose={(item, bySwipe) => choose(id, item, bySwipe)}
+            key={id} name={name} empty={empty} items={offered} chosen={picks[id] ?? null}
+            off={id === 'bottom' && combo.dress ? 'Not with a dress' : id === 'base' && !(combo.top && goesOnBase(combo.top)) ? 'Choose a T-shirt first' : undefined} onChoose={(item, bySwipe) => choose(id, item, bySwipe)}
           />
         ))}
         <AccessoryRow

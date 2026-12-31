@@ -25,7 +25,14 @@ export type Fit = {
   /** The width of the body under the arms. Sleeves lie over the shoulders' ends, so this stands for the shoulders too. */
   chest: number
   hem: { x: number; y: number; width: number }
+  /** Null for a top without two sleeves. Not there when they were not looked for yet. */
+  sleeves?: Sleeves | null
 }
+/** One sleeve: where it is sewn on at the shoulder, where it leaves the body under the arm, the place furthest out, the under corner
+ *  of a short one's opening, and the middle of its end. `mid` is the middle of a long one at half its height, and `wide` how wide it
+ *  is there; for a short one that is its opening. */
+export type Sleeve = Record<'shoulder' | 'pit' | 'tip' | 'low' | 'mid' | 'end', { x: number; y: number }> & { wide: number }
+export type Sleeves = { left: Sleeve; right: Sleeve }
 /** How someone wears a piece of clothing on purpose. A photo has no ruler in it, so only they can say. Null is the normal fit. */
 export type Cut = 'tight' | 'baggy'
 /** Each setting runs from -1 to 1, where 0 leaves the photo alone. */

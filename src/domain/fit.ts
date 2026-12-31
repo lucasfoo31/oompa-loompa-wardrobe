@@ -18,7 +18,7 @@ export function inPhoto(p: Point, layer: Layer, item: Item) {
     v: (dx * Math.sin(turned) + dy * Math.cos(turned)) / tall(layer, item) + 0.5,
   }
 }
-const shape = (item: Item) => (item.width && item.height ? item.width / item.height : 1)
+export const shape = (item: Item) => (item.width && item.height ? item.width / item.height : 1)
 const tall = (layer: Layer, item: Item) => layer.width / shape(item)
 const clamp = (n: number, low: number, high: number) => Math.min(high, Math.max(low, n))
 
@@ -27,7 +27,7 @@ const UNDER: (ItemType | null)[] = ['top', 'dress', ...OVER]
 export const CLOTHES: (ItemType | null)[] = [...UNDER, 'bottom']
 
 /** Moves a layer so that a place in its photo lands on a point. */
-function pin(layer: Layer, item: Item, at: Point, to: Point): Layer {
+export function pin(layer: Layer, item: Item, at: Point, to: Point): Layer {
   const now = onCanvas(at.x, at.y, layer, item)
   return { ...layer, x: layer.x + to.x - now.x, y: layer.y + to.y - now.y }
 }

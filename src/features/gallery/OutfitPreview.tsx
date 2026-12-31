@@ -1,6 +1,7 @@
 import { type CSSProperties, Fragment } from 'react'
 import { CANVAS } from '../../domain/placement'
-import { hemShadow, seenPart } from '../../domain/fit'
+import { type Piece, neckHole, piecesOf, teeOver } from '../../domain/base'
+import { hemShadow } from '../../domain/fit'
 import type { Item, Layer } from '../../domain/types'
 import { drawOrder } from '../../domain/zip'
 import { ZippedImage } from '../zip/ZippedImage'
@@ -15,15 +16,27 @@ export const layerStyle = (layer: Layer, item: Item): CSSProperties => ({
 })
 
 const percent = (n: number) => `${(n * 100).toFixed(2)}%`
-/** Hides what an open jacket covers, so a shirt never sticks out beside it. */
-function clip(layer: Layer, layers: Layer[], items: Item[]): CSSProperties {
-  const seen = seenPart(layer, layers, items)
-  return seen ? { clipPath: `polygon(${seen.map(({ x, y }) => `${percent(x)} ${percent(y)}`).join()})` } : {}
+/** A thermal lies in the shade of its T-shirt. In the same color the two would be one piece, so then it differs a little more. */
+function shade(layer: Layer, layers: Layer[], items: Item[]): CSSProperties {
+  const tee = teeOver(layer, layers, items)?.item, color = items.find((i) => i.id === layer.itemId)?.color
+  if (!tee) return {}
+  return { filter: `brightness(${tee.color !== color ? 0.985 : color === 'black' ? 1.45 : 0.95})` }
+}
+
+/** Hides what an open jacket or a T-shirt covers, so nothing sticks out beside it, and opens a T-shirt's neck for the collar under it. */
+function clip({ seen, isSleeve }: Piece, layer: Layer, layers: Layer[], items: Item[]): CSSProperties {
+  const hole = neckHole(layer, layers, items)
+  return {
+    ...(shade(layer, layers, items)),
+    ...(isSleeve && { filter: 'drop-shadow(0 1px 1px rgb(0 0 0 / 0.22))' }),
+    ...(seen && { clipPath: `polygon(${seen.map(({ x, y }) => `${percent(x)} ${percent(y)}`).join()})` }),
+    ...(hole && !isSleeve && { maskImage: `radial-gradient(ellipse ${percent(hole.across)} ${percent(hole.down)} at ${percent(hole.x)} ${percent(hole.y)}, transparent 96%, #000 100%)` }),
+  }
 }
 
 /** The shadow of a hem on the trousers, soft at its ends and at the edges of an open jacket. */
 function HemShadow(props: { layer: Layer; layers: Layer[]; items: Item[] }) {
-  const shade = hemShadow(props.layer, props.layers, props.items)
+  const shade = teeOver(props.layer, props.layers, props.items) ? null : hemShadow(props.layer, props.layers, props.items)
   if (!shade) return null
   const { x, y, width, rotation, gap } = shade, soft = 0.1
   // Each side fades in and out on its own, also when only a little of it is left.
@@ -43,9 +56,11 @@ export function OutfitPreview({ layers, items, label, small = false }: { layers:
       {drawOrder(layers, items).map(({ layer, item, part }) => (
         <Fragment key={`${item.id} ${part}`}>
           {part === 'front' && <HemShadow layer={layer} layers={layers} items={items} />}
-          <div className="outfit-layer" style={{ ...layerStyle(layer, item), ...clip(layer, layers, items) }} data-item={item.id} data-part={part}>
-            <ZippedImage item={item} open={layer.open} part={part} small={small} />
-          </div>
+          {piecesOf(layer, layers, items).map((piece, i) => (
+            <div key={i} className="outfit-layer" style={{ ...layerStyle(piece.layer, item), ...clip(piece, layer, layers, items) }} data-item={item.id} data-part={part}>
+              <ZippedImage item={item} open={layer.open} part={part} small={small} />
+            </div>
+          ))}
         </Fragment>
       ))}
     </div>

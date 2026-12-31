@@ -463,3 +463,16 @@ test('a picture on a flat green background is cut out by the app itself, whateve
     deps = queueDeps(backend, () => {})
   }
 })
+
+test('the sleeves of tops that were measured before are looked for once, and the rest of the measurements stays as it was', async () => {
+  const { item } = await process(shirt(), original), { sleeves, ...before } = item.fit!
+  expect(sleeves).not.toBeUndefined()
+  const old = { ...before, chest: 0.123 } // not what it would be measured as now
+  await backend.updateItem(item.id, { type: 'top', color: 'red', status: 'ready', checkReason: null, fit: old })
+  await deps.measureOld()
+  expect((await current()).fit).toMatchObject({ ...old, chest: 0.123 })
+  expect((await current()).fit!.sleeves).not.toBeUndefined()
+  const read = vi.spyOn(backend, 'readFile')
+  await queueDeps(backend, () => {}).measureOld()
+  expect(read).not.toHaveBeenCalled()
+})
