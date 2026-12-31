@@ -5,7 +5,7 @@ import { showLayers, useBackend } from '../../data/hooks'
 import { outfitName } from '../../domain/outfitFilters'
 import type { Item, Layer, Outfit } from '../../domain/types'
 import { useSay } from '../../ui/Say'
-import { addItem, removeItem } from '../canvas/arrange'
+import { addItem, removeItem, swapItem } from '../canvas/arrange'
 import { ChangedError, DeletedError, sameLayers, storeOutfit, whenStored } from '../canvas/storeOutfit'
 
 /** What an outfit looks like, and the taps that led there, for Undo. */
@@ -72,7 +72,7 @@ export function AccessoryEdits({ children }: { children: ReactNode }) {
   )
 }
 
-/** Putting accessories on and off an outfit, opening zips and buttons, and undoing that. */
+/** Putting accessories on and off an outfit, swapping pieces, opening zips and buttons, and undoing that. */
 export function useAccessories(outfit: Outfit, items: Item[]) {
   const { change, pastOf } = useContext(Context)!
   const { layers } = outfit
@@ -80,8 +80,9 @@ export function useAccessories(outfit: Outfit, items: Item[]) {
   const past = pastOf(outfit.id), at = past.findLastIndex((step) => sameLayers(step.after, layers))
   const go = (after: Layer[]) => change(outfit, { layers: after, past: [...past.slice(0, at + 1), { before: layers, after }] })
   const toggle = (item: Item) => go(layers.some((l) => l.itemId === item.id) ? removeItem(layers, item.id, items) : addItem(layers, item, items))
+  const swap = (id: string, other: Item) => go(swapItem(layers, id, other, items))
   function setOpen(itemId: string, open: number) {
     if (layers.some((l) => l.itemId === itemId && l.open !== open)) go(layers.map((l) => (l.itemId === itemId ? { ...l, open } : l)))
   }
-  return { toggle, setOpen, undo: at < 0 ? undefined : () => change(outfit, { layers: past[at].before, past: past.slice(0, at) }) }
+  return { toggle, swap, setOpen, undo: at < 0 ? undefined : () => change(outfit, { layers: past[at].before, past: past.slice(0, at) }) }
 }

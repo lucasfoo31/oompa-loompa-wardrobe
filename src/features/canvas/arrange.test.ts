@@ -3,7 +3,7 @@ import { onCanvas, seenPart } from '../../domain/fit'
 import { CANVAS, heightOf, layOut, placeCombo } from '../../domain/placement'
 import type { Fit, Item, ItemType, Layer } from '../../domain/types'
 import { makeItem } from '../../test/makeItem'
-import { addItem, isTidy, moveInPile, pieceAt, pieceToPinch, pinched, removeItem, tidyUp, within, zipIsFree } from './arrange'
+import { addItem, isTidy, moveInPile, pieceAt, pieceToPinch, pinched, removeItem, swapItem, swapsFor, tidyUp, within, zipIsFree } from './arrange'
 
 type Spot = { x: number; y: number }
 const piece = (type: ItemType, width = 800, height = 1000, patch: Partial<Item> = {}) => makeItem({ id: type, type, width, height, ...patch })
@@ -262,4 +262,45 @@ test('a shirt with buttons goes over a dress that was moved by hand, and a polo 
   const order = (layers: Layer[]) => [...layers].sort((a, b) => a.z - b.z).map((l) => l.itemId)
   expect(order(addItem(moved(dress), open, all))).toEqual(['dress', 'open'])
   expect(order(addItem(moved(open), polo, all))).toEqual(['polo', 'open'])
+})
+
+test('swapping a piece in a tidy outfit gives the same picture as choosing the new one from the start', () => {
+  const other = piece('bottom', 800, 1000, { id: 'shorts' }), all = [tee, jeans, other, shoes, shades]
+  const swapped = swapItem(layOut([tee, jeans, shoes, shades]), 'bottom', other, all), chosen = layOut([tee, other, shoes, shades])
+  for (const l of chosen) expect(swapped.find((s) => s.itemId === l.itemId)).toMatchObject({ x: l.x, y: l.y, width: l.width, rotation: l.rotation })
+  expect(swapped).toHaveLength(4)
+  expect(isTidy(swapped, all)).toBe(true)
+})
+test('a swapped jacket stays as open as the old one was, and what is under it stays', () => {
+  const parka2 = piece('jacket', 900, 1000, { id: 'parka2', zip }), all = [tee, coat, parka2]
+  const pulled = placeCombo({ top: tee, jacket: coat }).map((l) => (l.itemId === 'jacket' ? { ...l, open: 0.25 } : l))
+  const swapped = swapItem(pulled, 'jacket', parka2, all)
+  expect(swapped.find((l) => l.itemId === 'parka2')!.open).toBe(0.25)
+  expect(swapped.map((l) => l.itemId).sort()).toEqual(['parka2', 'top'])
+})
+test('in an outfit that was arranged by hand only the swapped piece changes, and it goes where the old one was', () => {
+  const other = piece('bottom', 620, 1000, { id: 'chinos' }), all = [tee, jeans, other]
+  const byHand = layOut([tee, jeans]).map((l) => (l.itemId === 'bottom' ? { ...l, x: l.x + 90, width: l.width * 1.2, rotation: 10 } : l))
+  const swapped = swapItem(byHand, 'bottom', other, all), was = byHand.find((l) => l.itemId === 'bottom')!, now = swapped.find((l) => l.itemId === 'chinos')!
+  expect(swapped.find((l) => l.itemId === 'top')).toEqual(byHand.find((l) => l.itemId === 'top'))
+  expect(now).toMatchObject({ rotation: 10, z: was.z })
+  expect(Math.abs(now.x - was.x)).toBeLessThan(5)
+  expect(now.width / was.width).toBeCloseTo(layOut([tee, other]).find((l) => l.itemId === 'chinos')!.width / layOut([tee, jeans]).find((l) => l.itemId === 'bottom')!.width, 1)
+})
+test('a piece that is worn already cannot be put on twice', () => {
+  const layers = layOut([tee, jeans])
+  expect(swapItem(layers, 'top', jeans, [tee, jeans])).toBe(layers)
+})
+test('swaps are the same kind of clothes, the own closet first, without what is worn or deleted', () => {
+  const mine = piece('bottom', 600, 1000, { id: 'mine', color: 'black' }), theirs = piece('bottom', 600, 1000, { id: 'theirs', owner: 'loompa', color: 'white' })
+  const gone = piece('bottom', 600, 1000, { id: 'gone', deletedAt: '2026-12-20T00:00:00Z' }), waiting = piece('bottom', 600, 1000, { id: 'waiting', status: 'check' })
+  const all = [tee, jeans, theirs, mine, gone, waiting, shoes]
+  expect(swapsFor(jeans, layOut([tee, jeans]), all, 'oompa').map((i) => i.id)).toEqual(['mine', 'theirs'])
+  expect(swapsFor(shoes, layOut([tee, shoes]), all, 'oompa')).toEqual([])
+})
+test('a shirt worn open over a top can become a jumper or another open shirt, and one worn alone another top', () => {
+  const open = piece('top', 900, 950, { id: 'open', zip }), linen = piece('top', 900, 950, { id: 'linen', zip }), jumper = piece('jumper', 900, 900)
+  const all = [tee, open, linen, jumper, jeans], ids = (layers: Layer[]) => swapsFor(open, layers, all, 'oompa').map((i) => i.id).sort()
+  expect(ids(layOut([tee, open, jeans]))).toEqual(['jumper', 'linen'])
+  expect(ids(layOut([open, jeans]))).toEqual(['linen', 'top'])
 })

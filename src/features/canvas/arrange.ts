@@ -1,6 +1,7 @@
 import { inPhoto, inside as isInside, onCanvas, putOver, putUnder, seenPart } from '../../domain/fit'
 import { CANVAS, heightOf, layOut } from '../../domain/placement'
-import { type Item, type ItemType, type Layer, isAccessory } from '../../domain/types'
+import { closetSections } from '../../domain/sections'
+import { type Item, type ItemType, type Layer, type ProfileId, isAccessory } from '../../domain/types'
 import { goesOver, drawOrder, sliderAt } from '../../domain/zip'
 
 export type Point = { x: number; y: number }
@@ -118,6 +119,33 @@ export function addItem(layers: Layer[], item: Item, items: Item[]): Layer[] {
 export function removeItem(layers: Layer[], id: string, items: Item[]): Layer[] {
   if (!isTidy(layers, items)) return layers.filter((l) => l.itemId !== id)
   return layOutAgain(layers, orderOnScreen(layers, items).filter((i) => i.id !== id), items)
+}
+
+/** Puts another piece in the place of one. Buttons and zips stay as open as they were, and what someone moved by hand stays where it is. */
+export function swapItem(layers: Layer[], id: string, item: Item, items: Item[]): Layer[] {
+  const old = layers.find((l) => l.itemId === id), out = items.find((i) => i.id === id)
+  if (!old || !out || layers.some((l) => l.itemId === item.id)) return layers
+  const before = orderOnScreen(layers, items), after = before.map((i) => (i.id === id ? item : i))
+  const open = goesOver(out) && goesOver(item) ? { open: old.open } : {}
+  if (isTidy(layers, items)) return layOutAgain(layers, after, items).map((l) => (l.itemId === item.id ? { ...l, ...open } : l))
+  // Moved, resized and turned like the old one was, compared with where the rules put the two.
+  const was = layOut(before).find((l) => l.itemId === id)!, usual = layOut(after).find((l) => l.itemId === item.id)!, scale = old.width / was.width
+  const now = within({
+    ...usual, ...open, z: old.z, width: usual.width * scale, rotation: upright(old.rotation + usual.rotation - was.rotation),
+    x: old.x + (usual.x - was.x) * scale, y: old.y + (usual.y - was.y) * scale,
+  }, item)
+  return layers.map((l) => (l === old ? now : l))
+}
+
+/** What could be worn instead of a piece: the same kind of clothes, the own closet first. A shirt that is worn open over
+ *  something can also become a jumper, and a jumper such a shirt, like in Create. */
+export function swapsFor(item: Item, layers: Layer[], items: Item[], owner: ProfileId): Item[] {
+  const own = layers.find((l) => l.itemId === item.id)
+  const isOver = item.type === 'jumper' || (item.type === 'top' && goesOver(item)
+    && piecesOf(layers.filter((l) => own && l.z < own.z), items).some((i) => i.type === 'top' || i.type === 'dress'))
+  const fits = (i: Item) => (isOver ? i.type === 'jumper' || (i.type === 'top' && goesOver(i)) : i.type === item.type)
+  const offered = items.filter((i) => item.type && fits(i) && i.status === 'ready' && !i.deletedAt && !layers.some((l) => l.itemId === i.id))
+  return [true, false].flatMap((mine) => closetSections(offered.filter((i) => (i.owner === owner) === mine)).flatMap((s) => s.items))
 }
 
 /** Half the room a layer takes, also when it is turned. */

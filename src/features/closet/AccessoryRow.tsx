@@ -1,25 +1,23 @@
-import { type ReactNode, useRef } from 'react'
+import { useRef } from 'react'
 import { describeItem } from '../../domain/names'
 import type { Item } from '../../domain/types'
 import { NearScreen } from '../../ui/NearScreen'
 import { ItemPicture } from './ItemGrid'
 
 /** Small pictures of accessories. A tap puts one on, another tap takes it off. */
-export function AccessoryRow({ items, worn, isOff, why, onToggle, children }: {
+export function AccessoryRow({ items, worn, isOff, why, onToggle }: {
   items: Item[]; worn: string[]
   /** For one that cannot be changed now. */
   isOff?: (item: Item) => boolean
   /** Says why some of them cannot be changed. */
   why?: string
   onToggle: (item: Item) => void
-  /** Goes beside the heading. */
-  children?: ReactNode
 }) {
   const strip = useRef<HTMLUListElement>(null)
   if (!items.length) return null
   return (
     <section className="accessories" aria-label="Accessories">
-      <div className="split"><h2>Accessories</h2>{children}</div>
+      <h2>Accessories</h2>
       {why && <p className="hint">{why}</p>}
       <ul className="strip" ref={strip}>
         {items.map((item) => (

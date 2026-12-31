@@ -36,7 +36,10 @@ beforeEach(() => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   Object.assign(Element.prototype, { setPointerCapture() {}, releasePointerCapture() {}, hasPointerCapture: () => false })
 })
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  dispatchEvent(new Event('online')) // one test must not leave the next one offline
+})
 const page = async (name: string) => within(await screen.findByRole('dialog', { name }))
 const accessory = async (name: string) => within(await screen.findByRole('region', { name: 'Accessories' })).getByRole('button', { name })
 const drawn = () => [...document.querySelectorAll<HTMLElement>('.outfit-view [data-part="front"]')].map((el) => el.dataset.item).sort()
@@ -328,6 +331,7 @@ test('the model rests while an item page lies over the outfit, because a phone h
   await page('One')
   const user = userEvent.setup()
   await user.click(document.querySelector('.rows .row')!)
+  await user.click(screen.getByRole('button', { name: 'See this piece' }))
   expect(screen.queryByText('The model')).toBeNull()
   await user.keyboard('{Escape}')
   expect(screen.getByText('The model')).toBeInTheDocument()
@@ -467,4 +471,53 @@ test('a slide that is cut off by losing the connection shows what is saved, and 
   expect(slider).toHaveValue('100')
   expect(within(screen.getByRole('region', { name: 'Zips and buttons' })).getByText("You're offline, so these can't be changed now.")).toBeInTheDocument()
   expect(await saved()).toBe(1)
+})
+
+const chinos = makeItem({ id: 'chinos', name: 'Chinos', type: 'bottom', width: 620 })
+test('tapping a piece in the list offers others of its kind, one tap swaps it, and Undo brings the old one back', async () => {
+  const { user, worn } = open('#/outfits/One', { items: [...closet, chinos] })
+  const one = await page('One')
+  await user.click(one.getByRole('button', { name: 'Jeans' }))
+  const swap = await page('Swap Jeans')
+  expect(swap.getAllByTestId('item').map((el) => el.getAttribute('aria-label'))).toEqual(['Chinos'])
+  await user.click(swap.getByRole('button', { name: 'Chinos' }))
+  expect(screen.queryByRole('dialog', { name: 'Swap Jeans' })).toBeNull()
+  expect(drawn()).toEqual(['chinos', 'tee'])
+  await waitFor(async () => expect(await worn()).toEqual(['chinos', 'tee']))
+  await user.click(one.getByRole('button', { name: 'Undo' }))
+  await waitFor(async () => expect(await worn()).toEqual(['jeans', 'tee']))
+})
+test('tapping a piece in the picture offers the same once the tap is over, and a swipe does not', async () => {
+  const { user } = open('#/outfits/One', { items: [...closet, chinos] })
+  await page('One')
+  const picture = document.querySelector<HTMLElement>('.outfit-view')!, box = picture.querySelector('.outfit')!
+  vi.spyOn(box, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, width: 400, height: 500 } as DOMRect)
+  const legs = layOut([tee, jeans]).find((l) => l.itemId === 'jeans')!, at = { clientX: legs.x * 0.4, clientY: (legs.y + 150) * 0.4 }
+  const touch = (to = at) => {
+    fireEvent.pointerDown(picture, { pointerId: 1, buttons: 1, ...at })
+    if (to !== at) fireEvent.pointerMove(picture, { pointerId: 1, buttons: 1, ...to })
+    fireEvent.pointerUp(picture, { pointerId: 1, ...to })
+    // The click comes last, and lands on whatever is there by then. It must not find a page that opened a moment before.
+    expect(screen.queryByRole('dialog', { name: 'Swap Jeans' })).toBeNull()
+    fireEvent.click(picture, { detail: 1, ...to })
+  }
+  touch({ ...at, clientX: at.clientX + 30 })
+  expect(screen.queryByRole('dialog', { name: 'Swap Jeans' })).toBeNull()
+  touch()
+  const swap = await page('Swap Jeans')
+  await user.click(swap.getByRole('button', { name: 'See this piece' }))
+  expect(await screen.findByRole('dialog', { name: 'Jeans' })).toBeInTheDocument()
+})
+test('a piece without others of its kind says so', async () => {
+  const { user } = open()
+  await user.click((await page('One')).getByRole('button', { name: 'Jeans' }))
+  expect((await page('Swap Jeans')).getByText('You have no other bottoms yet.')).toBeInTheDocument()
+})
+test('nothing can be swapped offline, and it says why', async () => {
+  vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+  const { user } = open('#/outfits/One', { items: [...closet, chinos] })
+  await user.click((await page('One')).getByRole('button', { name: 'Jeans' }))
+  const swap = await page('Swap Jeans')
+  expect(swap.getByText("You're offline, so these can't be changed now.")).toBeInTheDocument()
+  expect(swap.queryByTestId('item')).toBeNull()
 })

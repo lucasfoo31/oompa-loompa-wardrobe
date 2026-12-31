@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef } from 'react'
+import { useEffect, useRef } from 'react'
 import { describeItem } from '../../domain/names'
 import type { Item, Layer } from '../../domain/types'
 import { frontOf } from '../../domain/zip'
@@ -8,14 +8,12 @@ const howOpen = (open: number) => (open < 0.03 ? 'Closed' : open < 0.35 ? 'A lit
 const LET_GO = ['change', 'pointerup', 'touchend', 'touchcancel', 'blur']
 
 /** One slider for each piece with a zip or buttons. Sliding shows it at once; it is saved when the finger lets go. */
-export function FrontSliders({ layers, items, off, why, onSlide, onSet, children }: {
+export function FrontSliders({ layers, items, off, why, onSlide, onSet }: {
   layers: Layer[]; items: Item[]; off?: boolean
   /** Says why they are off. */
   why?: string
   onSlide: (itemId: string, open: number) => void
   onSet: (itemId: string, open: number) => void
-  /** Goes beside the heading. */
-  children?: ReactNode
 }) {
   const fronts = [...layers].sort((a, b) => b.z - a.z).flatMap((layer) => {
     const item = items.find((i) => i.id === layer.itemId && i.zip)
@@ -24,7 +22,7 @@ export function FrontSliders({ layers, items, off, why, onSlide, onSet, children
   if (!fronts.length) return null
   return (
     <section className="fronts" aria-label="Zips and buttons">
-      <div className="split"><h2>Zips and buttons</h2>{children}</div>
+      <h2>Zips and buttons</h2>
       {why && <p className="hint">{why}</p>}
       {fronts.map(({ layer, item }) => <Front key={item.id} item={item} open={layer.open} off={off} onSlide={onSlide} onSet={onSet} />)}
     </section>

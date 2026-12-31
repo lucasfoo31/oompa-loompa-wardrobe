@@ -10,6 +10,9 @@ import type { Item, Outfit } from '../../domain/types'
 import { Heart } from '../../ui/Heart'
 import { Sheet } from '../../ui/Sheet'
 import { WearButtons } from '../calendar/WearButtons'
+import { CANVAS } from '../../domain/placement'
+import { pieceAt, swapsFor } from '../canvas/arrange'
+import { clothUnderFinger } from '../canvas/cloth'
 import { hasDraft } from '../canvas/draft'
 import { storeOutfit } from '../canvas/storeOutfit'
 import { AccessoryRow } from '../closet/AccessoryRow'
@@ -21,6 +24,7 @@ import { useAccessories } from './AccessoryEdits'
 import type { BodyView } from './Gallery'
 import { FrontSliders } from './FrontSliders'
 import { OutfitPreview } from './OutfitPreview'
+import { SwapSheet } from './SwapSheet'
 
 type View = 'simple' | 'body' | 'try'
 const VIEW = 'outfit-view'
@@ -37,6 +41,21 @@ function rememberView(view: View) {
   } catch { /* Storage is blocked. It opens on Simple next time. */ }
 }
 
+const SWAPPED = 'triedSwap'
+/** True until someone has tapped a piece once, so the hint does not stay forever. */
+function isNewHere(): boolean {
+  try {
+    return !localStorage.getItem(SWAPPED)
+  } catch {
+    return false
+  }
+}
+function notNewHere() {
+  try {
+    localStorage.setItem(SWAPPED, 'yes')
+  } catch { /* Storage is blocked. */ }
+}
+
 /** An outfit's page. It stays open while going through the outfits in `steps`. */
 export function OutfitSheet({ outfit, items, steps, bodyView, onStep, onClose }: {
   outfit: Outfit; items: Item[]
@@ -48,9 +67,11 @@ export function OutfitSheet({ outfit, items, steps, bodyView, onStep, onClose }:
 }) {
   const [deleting, setDeleting] = useState(false)
   const [itemId, setItemId] = useState<string | null>(null)
+  const [swapId, setSwapId] = useState<string | null>(null)
   const [view, setView] = useState(lastView)
   const [came, setCame] = useState<-1 | 0 | 1>(0)
   const item = items.find((i) => i.id === itemId)
+  const swapping = items.find((i) => i.id === swapId && outfit.layers.some((l) => l.itemId === i.id))
   const at = steps.indexOf(outfit.id)
   const step = (way: -1 | 1) => {
     const to = at < 0 ? undefined : steps[at + way]
@@ -63,7 +84,7 @@ export function OutfitSheet({ outfit, items, steps, bodyView, onStep, onClose }:
 
   const backend = useBackend()
   const online = useOnline()
-  const { toggle, setOpen, undo } = useAccessories(outfit, items)
+  const { toggle, swap, setOpen, undo } = useAccessories(outfit, items)
   /** A zip or buttons while a finger is on the slider. */
   const [sliding, setSliding] = useState<{ outfit: string; itemId: string; open: number } | null>(null)
   function letGo(itemId: string, open: number) {
@@ -86,8 +107,17 @@ export function OutfitSheet({ outfit, items, steps, bodyView, onStep, onClose }:
   if (deleting) return <DeleteOutfit outfit={outfit} onCancel={() => setDeleting(false)} onDone={onClose} />
   const name = outfitName(outfit), place = steps.length > 1 && at >= 0 ? `${at + 1} of ${steps.length}` : null
   const previous = step(-1), next = step(1)
-  const undoButton = undo && <button className="quiet" disabled={!!locked} onClick={(e) => { pressed(e.currentTarget); undo() }}>Undo</button>
-  const simple = <SwipePicture key={outfit.id} came={came} previous={previous} next={next}><OutfitPreview layers={layers} items={items} label={name} /></SwipePicture>
+  /** A tap on a piece. In a deleted outfit there is nothing to swap. */
+  function tap(id: string) {
+    if (outfit.deletedAt) return setItemId(id)
+    notNewHere()
+    setSwapId(id)
+  }
+  const undoButton = undo && <button className="look-undo" disabled={!!locked} onClick={(e) => { pressed(e.currentTarget); undo() }}>Undo</button>
+  const simple = <SwipePicture key={outfit.id} came={came} previous={previous} next={next} onTap={(x, y, picture) => {
+    const id = pieceAt({ x: x * CANVAS.w, y: y * CANVAS.h }, layers, items, clothUnderFinger(picture))
+    if (id) tap(id)
+  }}><OutfitPreview layers={layers} items={items} label={name} /></SwipePicture>
   // Only what belongs to one outfit starts afresh with the next one. The body view, the buttons and the focus stay.
   return (
     <>
@@ -103,7 +133,9 @@ export function OutfitSheet({ outfit, items, steps, bodyView, onStep, onClose }:
           {/* An item page over this one may show the model too, and a phone has room for only one. */}
           {bodyView && view === 'try' && !outfit.deletedAt ? <TryOn key={outfit.id} outfit={outfit} items={items} /> : bodyView && view === 'body' ? (item ? <div className="worn-wait" /> : bodyView(outfit, items, simple)) : simple}
           {view !== 'try' && <PageHeart key={`heart ${outfit.id}`} outfit={outfit} />}
+          {view !== 'try' && undoButton}
         </div>
+        {view === 'simple' && !outfit.deletedAt && isNewHere() && <p className="hint center">Tap a piece to swap it.</p>}
         {place && (
           <div className="steps-row">
             <button className="quiet" disabled={!previous} onClick={(e) => { pressed(e.currentTarget); previous?.() }}>Previous</button>
@@ -117,17 +149,19 @@ export function OutfitSheet({ outfit, items, steps, bodyView, onStep, onClose }:
         <FrontSliders
           key={`fronts ${outfit.id}`} layers={layers} items={items} off={!!locked} why={accessories.length ? undefined : locked}
           onSlide={(itemId, open) => setSliding({ outfit: outfit.id, itemId, open })} onSet={letGo}
-        >
-          {!accessories.length && undoButton}
-        </FrontSliders>
+        />
         <AccessoryRow
           items={accessories} worn={worn} onToggle={toggle} isOff={(i) => !!locked || isLast(i)}
           why={locked ?? (accessories.some(isLast) ? 'An outfit needs at least one piece.' : undefined)}
-        >
-          {undoButton}
-        </AccessoryRow>
-        <OutfitDetails key={outfit.id} outfit={outfit} items={items} unsaved={unsaved} onItem={setItemId} onDelete={() => setDeleting(true)} />
+        />
+        <OutfitDetails key={outfit.id} outfit={outfit} items={items} unsaved={unsaved} onItem={tap} onDelete={() => setDeleting(true)} />
       </Sheet>
+      {swapping && (
+        <SwapSheet
+          item={swapping} others={swapsFor(swapping, outfit.layers, items, outfit.owner)} why={locked} onClose={() => setSwapId(null)}
+          onSwap={(other) => { setSwapId(null); swap(swapping.id, other) }} onSee={() => { setSwapId(null); setItemId(swapping.id) }}
+        />
+      )}
       {item && <ItemSheet key={item.id} item={item} onClose={() => setItemId(null)} />}
     </>
   )
@@ -207,7 +241,12 @@ function OutfitDetails({ outfit, items, unsaved, onItem, onDelete }: {
 
 const FAR = 60 // pixels
 /** The picture follows a finger sideways, and goes on to the outfit before or after it. */
-function SwipePicture({ came, previous, next, children }: { came: number; previous?: () => void; next?: () => void; children: React.ReactNode }) {
+function SwipePicture({ came, previous, next, onTap, children }: {
+  came: number; previous?: () => void; next?: () => void
+  /** Where in the picture, from 0 to 1. */
+  onTap: (x: number, y: number, picture: HTMLElement) => void
+  children: React.ReactNode
+}) {
   const [dx, setDx] = useState(0)
   const bind = useDrag(({ last, canceled, movement: [x], swipe: [flick] }) => {
     const go = x > 0 ? previous : next
@@ -215,8 +254,14 @@ function SwipePicture({ came, previous, next, children }: { came: number; previo
     setDx(0)
     if (!canceled && (Math.abs(x) > FAR || flick)) go?.()
   }, { axis: 'x', filterTaps: true })
+  /** On the click, which is the last a finger does. A page opened any sooner would get that click, and choose what is under it.
+   *  After a swipe the drag keeps the click to itself. */
+  function tapped(e: React.MouseEvent<HTMLElement>) {
+    const picture = e.currentTarget.querySelector<HTMLElement>('.outfit'), box = picture?.getBoundingClientRect()
+    if (box) onTap((e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height, picture!)
+  }
   return (
-    <figure className="outfit-view" data-came={came} {...bind()}>
+    <figure className="outfit-view" data-came={came} {...bind()} onClick={tapped}>
       <div style={{ transform: dx ? `translateX(${dx}px)` : undefined }}>{children}</div>
     </figure>
   )

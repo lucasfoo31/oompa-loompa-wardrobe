@@ -64,6 +64,7 @@ test('an outfit opens as a page with its seasons, note and items, and each item 
   const outfit = await page('Sunday')
   for (const text of ['Spring, autumn', 'With socks', 'Oompa', '2 pieces']) expect(outfit.getByText(text)).toBeInTheDocument()
   await user.click(outfit.getByRole('button', { name: /Tee/ }))
+  await user.click((await page('Swap Tee')).getByRole('button', { name: 'See this piece' }))
   const item = await page('Tee')
   expect(item.getByText('Zara')).toBeInTheDocument()
   await user.keyboard('{Escape}')
