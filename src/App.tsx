@@ -20,13 +20,14 @@ import { useTidyPhone } from './features/tryon/useTidyPhone'
 import { WornOutfit, useBodyAhead } from './features/worn/Worn'
 import { queueDeps } from './processing/photo'
 import { createQueue } from './processing/queue'
+import type { Recognize } from './recognize/recognizer'
 import { SayProvider } from './ui/Say'
 import { Sheet } from './ui/Sheet'
 
 const newQueries = () => new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 1 } } })
 
-export function App({ backend, processing = true, demo = false, queries: given }: {
-  backend: Backend; processing?: boolean; demo?: boolean; queries?: QueryClient
+export function App({ backend, processing = true, recognize, demo = false, queries: given }: {
+  backend: Backend; processing?: boolean; recognize?: Recognize; demo?: boolean; queries?: QueryClient
 }) {
   const [loggedIn, setLoggedIn] = useState<boolean | null>(null)
   const queries = useMemo(() => given ?? newQueries(), [given])
@@ -45,12 +46,15 @@ export function App({ backend, processing = true, demo = false, queries: given }
     backend.isLoggedIn().then((yes) => (yes ? setLoggedIn(true) : leave()), () => setLoggedIn(false))
   }, [backend, leave])
 
+  const [finishing, setFinishing] = useState(false)
   const finishPhotos = useMemo(
-    () => (processing ? createQueue(queueDeps(backend, () => void queries.invalidateQueries({ queryKey: ['items'] }))) : async () => {}),
-    [backend, processing, queries],
+    () => (processing ? createQueue(queueDeps(backend, () => void queries.invalidateQueries({ queryKey: ['items'] }), recognize)) : async () => {}),
+    [backend, processing, recognize, queries],
   )
   const refresh = useCallback(() => {
-    if (navigator.onLine) finishPhotos().catch((error) => console.warn('Could not finish new photos', error))
+    if (!navigator.onLine) return
+    setFinishing(true)
+    finishPhotos().catch((error) => console.warn('Could not finish new photos', error)).finally(() => setFinishing(false))
   }, [finishPhotos])
   useEffect(() => {
     if (!loggedIn) return
@@ -91,7 +95,7 @@ export function App({ backend, processing = true, demo = false, queries: given }
                   <Route path="/calendar/:tab?" element={<CalendarPage />} />
                   <Route path="/create" element={<SwipePage />} />
                   <Route path="/canvas/:id?" element={<CanvasPage />} />
-                  <Route path="*" element={<Closet onAdded={refresh} />} />
+                  <Route path="*" element={<Closet onAdded={refresh} finishing={finishing && !!recognize} />} />
                 </Routes>
               </Shell></GalleryFilters></DayChanges></SayProvider>
             </HashRouter>

@@ -137,3 +137,9 @@ test('warns that an AI can change logos and words', () => {
   open()
   expect(screen.getByText(/check logos and words/i)).toBeInTheDocument()
 })
+
+test('says that finished pictures need nothing more', async () => {
+  open()
+  expect(screen.getByText(/go straight into your closet/i)).toBeInTheDocument()
+  expect(screen.queryByText(/then you choose each type and color/)).toBeNull()
+})

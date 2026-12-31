@@ -7,6 +7,7 @@ import { type Pixels, alphaBounds, hasTransparency, padCrop, trimEdge } from './
 import { readPixels, resize, toLabelPicture, toWebp } from './browser'
 import { cropPixels, cutPhoto, maskFrom, moveZip, placeMask, scaleMask } from './cut'
 import { composite } from './mask'
+import type { Recognize } from '../recognize/recognizer'
 import type { QueueDeps } from './queue'
 import { borderColor, isScreenshot, studioColor, takeShadow } from './shop'
 import { cutScreen } from './screen'
@@ -101,8 +102,10 @@ function keepTried(paths: string[]) {
 }
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms))
 
-export function queueDeps(backend: Backend, onChange: () => void): QueueDeps {
-  const keepUpload = new Set<string>(), label = backend.label
+/** With `recognize` the phone finds type and color by itself. Otherwise the backend may guess them, if that is switched on. */
+export function queueDeps(backend: Backend, onChange: () => void, recognize?: Recognize): QueueDeps {
+  const keepUpload = new Set<string>(), guess = backend.label
+  const label = recognize ?? (guess && (async (cloth: Pixels) => guess(await toLabelPicture(cloth))))
   return {
     async listPending() {
       const items = await backend.listItems()
@@ -145,7 +148,7 @@ export function queueDeps(backend: Backend, onChange: () => void): QueueDeps {
       // The original then waits beside it as a second photo, where the item page can switch to it.
       return { photo: fits ? photo : { ...photo, altPhoto: await wholePhoto(), altIsOwn: true }, problem: null }
     },
-    label: label && (async (item) => label(await toLabelPicture(await readPixels(await backend.readFile(item.imagePath!))))),
+    label: label && (async (item) => label(await readPixels(await backend.readFile(item.imagePath!)))),
     async updateItem(id, patch, claimId) {
       const saved = await backend.updateItem(id, patch, { claimId })
       onChange()
@@ -156,7 +159,7 @@ export function queueDeps(backend: Backend, onChange: () => void): QueueDeps {
     async cleanUp(id) {
       if (!keepUpload.has(id)) await backend.removeFiles(Object.values(uploads(id)))
     },
-    pause: () => wait(5000),
+    pause: () => wait(recognize ? 0 : 5000),
     async measureOld() {
       const items = await backend.listItems()
       const failed = tried().filter((path) => items.some((i) => i.thumbPath === path))

@@ -83,7 +83,11 @@ New clothes wait at the top of the closet until you choose their type and color.
 
 The upload function also needs your secret key. Supabase gives it to every function by itself, under the name `default`, so you normally do nothing. If you ever delete that key, uploads stop working until there is a new one called `default`.
 
-#### Automatic labels (off)
+#### Type and color
+
+The phone sees by itself what new clothes are and which color they have, and puts them in the closet. The picture never leaves it for that. It uses [Marqo FashionSigLIP](https://huggingface.co/Marqo/marqo-fashionSigLIP) (Apache 2.0) with ONNX Runtime (MIT), in `public/recognizer`: about 70 MB, which a phone gets once, when the first new clothes come in. If a phone cannot do it, the clothes wait under "Check these". A wrong guess is changed on the item's page.
+
+#### Google's labels instead (off)
 
 The app can also let Google's Gemini guess the type and color. It is off, because of Google's rules for the free service. When this was written they said: not for private use, only for people of 18 or older, no apps for people in the UK, the EEA or Switzerland, and elsewhere your pictures may be looked at by people and used to improve Google's products. Read them first: [terms](https://ai.google.dev/gemini-api/terms).
 

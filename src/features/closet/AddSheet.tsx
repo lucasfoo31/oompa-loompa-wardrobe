@@ -52,7 +52,8 @@ export function AddSheet({ onClose, onAdded }: { onClose: () => void; onAdded: (
       </section>
       <section className="add-step">
         <h3>2. Add the finished pictures</h3>
-        <p>Choose them all at once. The green goes away by itself, and then you choose each type and color.</p>
+        <p>Choose them all at once. The green goes away by itself, the app sees type and color, and they go straight into your closet.</p>
+        <p className="hint">The first time, your phone gets about 70 MB for this, so use Wi-Fi.</p>
         <p className="hint">An AI can make mistakes: check logos and words before you add a picture.</p>
         <input ref={picker} data-for="closet" type="file" accept="image/*" multiple hidden onChange={(e) => {
           const files = [...(e.target.files ?? [])]

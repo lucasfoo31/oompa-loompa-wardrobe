@@ -18,6 +18,8 @@ test('says the true color, so a yellow lamp does not decide it', () => {
 })
 test('green clothes are put on pink, or they would disappear with the background', () => {
   for (const color of COLORS) expect(promptFor('jumper', color).includes('#FF4FA3')).toBe(color === 'green')
+  // Nobody has to choose a color first: then Gemini looks for itself.
+  expect(promptFor(null, null)).toMatch(/only if the clothing itself is green.*#FF4FA3/i)
   expect(promptFor('jumper', 'green')).not.toMatch(/#3FA34D/)
 })
 test('puffers stay puffy and shoes are a pair', () => {

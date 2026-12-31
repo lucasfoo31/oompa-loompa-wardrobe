@@ -4,13 +4,15 @@ import { useItems } from '../../data/hooks'
 import { type ItemFilter, filterItems } from '../../domain/filters'
 import { TYPE_NAMES } from '../../domain/names'
 import { closetSections } from '../../domain/sections'
+import type { Item } from '../../domain/types'
 import { useProfile } from '../profile/ProfileContext'
 import { AddSheet } from './AddSheet'
 import { FilterBar } from './FilterBar'
 import { CheckRow, ItemGrid } from './ItemGrid'
 import { ItemSheet } from './ItemSheet'
 
-export function Closet({ onAdded }: { onAdded: () => void }) {
+/** `finishing` is true while the phone looks at new clothes itself, so nobody is asked about those yet. */
+export function Closet({ onAdded, finishing = false }: { onAdded: () => void; finishing?: boolean }) {
   const { active } = useProfile()
   const { data: items, isError } = useItems()
   const [filter, setFilter] = useState<ItemFilter>({ owner: active, type: 'all', color: 'all' })
@@ -21,8 +23,9 @@ export function Closet({ onAdded }: { onAdded: () => void }) {
   if (isError && !items) return <p className="empty" role="alert">Couldn't load the closet. If this keeps happening, the database may be asleep: open Supabase and press Restore.</p>
   if (!items) return <p className="empty">Opening the closet…</p>
   const shown = filterItems(items, filter)
-  const checking = items.filter((i) => !i.deletedAt && i.status === 'check')
-  const arriving = items.filter((i) => !i.deletedAt && i.status === 'incoming').length
+  const isArriving = (i: Item) => i.status === 'incoming' || (finishing && i.checkReason === 'waiting_label')
+  const checking = items.filter((i) => !i.deletedAt && i.status === 'check' && !isArriving(i))
+  const arriving = items.filter((i) => !i.deletedAt && isArriving(i)).length
   const open = items.find((i) => i.id === openId)
   const filtering = filter.type !== 'all' || filter.color !== 'all'
 

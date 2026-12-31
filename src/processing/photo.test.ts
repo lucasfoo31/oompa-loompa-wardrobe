@@ -8,6 +8,7 @@ import { NO_ADJUST } from './adjust'
 import { type Pixels, alphaBounds } from './alpha'
 import { maskFrom } from './cut'
 import { queueDeps, saveEdit, treatAsShop } from './photo'
+import { createQueue } from './queue'
 
 // Only the parts that need a real canvas are replaced: a "file" here simply remembers its pixels.
 const pictures = vi.hoisted(() => new WeakMap<Blob, unknown>())
@@ -410,6 +411,27 @@ test('without automatic labels, items that wait for a type and color are left al
   expect(byHand.label).toBeUndefined()
   expect(await byHand.listPending()).toEqual([])
   expect(await deps.listPending()).toHaveLength(1)
+})
+
+test('the phone recognizes new clothes by itself, from the finished cut-out and without a pause', async () => {
+  const seen: Pixels[] = [], recognize = async (cloth: Pixels) => { seen.push(cloth); return { type: 'jumper' as const, color: 'blue' as const, sure: true } }
+  const itself = queueDeps({ ...backend, label: undefined }, () => {}, recognize)
+  for (let i = 0; i < 2; i++) await backend.addUpload('oompa', file(cutout()), file(original))
+  const started = Date.now()
+  await createQueue(itself)()
+  expect(Date.now() - started).toBeLessThan(3000)
+  for (const item of await backend.listItems()) expect(item).toMatchObject({ status: 'ready', type: 'jumper', color: 'blue', checkReason: null })
+  expect(seen).toHaveLength(2)
+  expect(seen[0].width).toBeLessThan(original.width) // cut out
+})
+test('clothes that were already waiting for a type and color are recognized too, but a type someone chose is kept', async () => {
+  const itself = queueDeps({ ...backend, label: undefined }, () => {}, async () => ({ type: 'top', color: 'red', sure: true }))
+  const { item } = await process(cutout(), original)
+  await createQueue(itself)()
+  expect(await current()).toMatchObject({ status: 'ready', type: 'top', color: 'red' })
+  await backend.updateItem(item.id, { type: 'dress', color: 'pink' })
+  await createQueue(itself)()
+  expect(await current()).toMatchObject({ type: 'dress', color: 'pink' })
 })
 
 test('a picture on a flat green background is cut out by the app itself, whatever came along as the cut-out', async () => {

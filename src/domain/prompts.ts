@@ -21,13 +21,14 @@ const ABOUT: Record<ItemType, string> = {
 /** What to ask an AI, so that a photo of someone's own clothes becomes a shop picture the app can cut out by itself. */
 export function promptFor(type: ItemType | null, color: Color | null): string {
   const back = color === 'green' ? 'pink (#FF4FA3)' : 'green (#3FA34D)'
+  const unless = color ? '' : ' Only if the clothing itself is green, use flat solid pink (#FF4FA3) instead.'
   return [
     'Edit this photo of my real piece of clothing into a professional online-store product picture.',
     type ? ABOUT[type] : 'Zips and buttons closed.',
     'Show the exact same piece, laid flat, freshly ironed, straight from the front with no camera tilt, symmetrical. Remove all creases, shadows, lamp light and the floor.',
     `Keep the same shape, proportions, fabric and details.${color && color !== 'multicolor' ? ` Its true color is ${color}; the light in my photo may be wrong.` : ' Keep its true colors.'}`,
     'Logos, prints and words stay exactly as they are, letter by letter. Do not add, remove or invent anything.',
-    `Soft, even studio light. Background: one flat solid ${back} without any shadow.`,
+    `Soft, even studio light. Background: one flat solid ${back} without any shadow.${unless}`,
     'The whole piece visible with a small margin, nothing else in the picture: no person, no hanger, no text. Portrait format 3:4.',
   ].join(' ')
 }
