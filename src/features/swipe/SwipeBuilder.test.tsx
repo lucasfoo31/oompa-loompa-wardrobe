@@ -415,3 +415,8 @@ test('without long-sleeved tops there is no row for them', async () => {
   await row('Top or dress')
   expect(screen.queryByRole('group', { name: 'Under the T-shirt' })).toBeNull()
 })
+test('the row for the thermal comes right after the T-shirt, where it can be seen without scrolling', async () => {
+  open({ items: [short, thermal, dress, jeans] })
+  await row('Under the T-shirt')
+  expect([...document.querySelectorAll('.look-row h2')].map((h) => h.textContent).slice(0, 3)).toEqual(['Top or dress', 'Under the T-shirt', 'Bottoms'])
+})

@@ -6,9 +6,9 @@ import { goesOver } from '../../domain/zip'
 
 export const ROWS = [
   { id: 'top', name: 'Top or dress', types: ['top', 'dress'], empty: 'No tops or dresses yet' },
+  { id: 'base', name: 'Under the T-shirt', types: ['top'], empty: 'No long-sleeved tops yet' },
   { id: 'bottom', name: 'Bottoms', types: ['bottom'], empty: 'No bottoms yet' },
   { id: 'shoes', name: 'Shoes', types: ['shoes'], empty: 'No shoes yet' },
-  { id: 'base', name: 'Under the T-shirt', types: ['top'], empty: 'No long-sleeved tops yet' },
   { id: 'jumper', name: 'Jumper or open shirt', types: ['jumper'], empty: 'No jumpers yet' },
   { id: 'jacket', name: 'Jacket', types: ['jacket'], empty: 'No jackets yet' },
 ] as const satisfies { id: string; name: string; types: ItemType[]; empty: string }[]
