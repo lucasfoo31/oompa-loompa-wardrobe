@@ -413,6 +413,20 @@ test('without automatic labels, items that wait for a type and color are left al
   expect(await deps.listPending()).toHaveLength(1)
 })
 
+test('a finished picture has nothing of the green left, not even hidden beside the cloth', async () => {
+  const green = solid(300, 400, [63, 163, 77, 255])
+  for (let y = 100; y < 300; y++) for (let x = 75; x < 225; x++) if (y > 160 || x > 110) green.data.set([26, 33, 52, 255], (y * 300 + x) * 4)
+  const { item } = await process({ ...green, data: green.data.slice() }, green)
+  for (const path of [item.imagePath!, item.thumbPath!]) {
+    const { data, width, height } = pixels(path)
+    let near = 0
+    for (let y = 1; y < height - 1; y++) for (let x = 1; x < width - 1; x++) {
+      const i = (y * width + x) * 4, isBeside = [-4, 4, -width * 4, width * 4].some((d) => data[i + d + 3] > 0)
+      if (!data[i + 3] && isBeside && data[i + 1] > 1.3 * Math.max(data[i], data[i + 2])) near++
+    }
+    expect(near).toBe(0)
+  }
+})
 test('the phone recognizes new clothes by itself, from the finished cut-out and without a pause', async () => {
   const seen: Pixels[] = [], recognize = async (cloth: Pixels) => { seen.push(cloth); return { type: 'jumper' as const, color: 'blue' as const, sure: true } }
   const itself = queueDeps({ ...backend, label: undefined }, () => {}, recognize)

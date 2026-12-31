@@ -199,3 +199,30 @@ export function trimEdge(img: Pixels, radius: number): void {
   const keep = parts && square(parts, width, height, reach, 'max')
   for (let i = 0; i < before.length; i++) data[i * 4 + 3] = keep?.[i] ? before[i] : Math.min(before[i], after[i])
 }
+
+const REACH = 12 // pixels, more than the blocks that a compressed picture stores its colors in
+
+/** Gives the hidden pixels around the cloth its color. Saved pictures mix the colors of neighbors, hidden ones too, and the old background would show as a thin rim. */
+export function spreadColor({ data: from, width, height }: Pixels): Pixels {
+  const data = from.slice(), known = Uint8Array.from({ length: width * height }, (_, i) => (from[i * 4 + 3] ? 1 : 0))
+  const around = (i: number) => {
+    const x = i % width, list: number[] = []
+    for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) {
+      const j = i + v * width + u
+      if ((u || v) && x + u >= 0 && x + u < width && j >= 0 && j < known.length) list.push(j)
+    }
+    return list
+  }
+  let edge: number[] = []
+  for (let i = 0; i < known.length; i++) if (known[i] && around(i).some((j) => !known[j])) edge.push(i)
+  for (let step = 0; step < REACH && edge.length; step++) {
+    const next = [...new Set(edge.flatMap((i) => around(i).filter((j) => !known[j])))]
+    for (const i of next) {
+      const beside = around(i).filter((j) => known[j])
+      for (let c = 0; c < 3; c++) data[i * 4 + c] = beside.reduce((sum, j) => sum + data[j * 4 + c], 0) / beside.length
+    }
+    for (const i of next) known[i] = 1
+    edge = next
+  }
+  return { data, width, height }
+}

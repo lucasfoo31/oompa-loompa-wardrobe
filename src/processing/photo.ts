@@ -3,7 +3,7 @@ import { CLOTHES } from '../domain/fit'
 import { FIT_VERSION, findFit } from '../domain/outline'
 import type { Adjust, Item, Photo, Zip } from '../domain/types'
 import { NO_ADJUST } from './adjust'
-import { type Pixels, alphaBounds, hasTransparency, padCrop, trimEdge } from './alpha'
+import { type Pixels, alphaBounds, hasTransparency, padCrop, spreadColor, trimEdge } from './alpha'
 import { readPixels, resize, toLabelPicture, toWebp } from './browser'
 import { cropPixels, cutPhoto, maskFrom, moveZip, placeMask, scaleMask } from './cut'
 import { composite } from './mask'
@@ -30,8 +30,8 @@ export async function savePhoto(
     width: cut.image.width, height: cut.image.height, crop: cut.crop, zip: keep.zip, adjust: keep.adjust, fit: findFit(cut.image),
     clean: keep.clean ?? false,
   }
-  await backend.writeFile(photo.imagePath, await toWebp(cut.image, 88))
-  await backend.writeFile(photo.thumbPath, await toWebp(resize(cut.image, 400), 80))
+  await backend.writeFile(photo.imagePath, await toWebp(spreadColor(cut.image), 88))
+  await backend.writeFile(photo.thumbPath, await toWebp(spreadColor(resize(cut.image, 400)), 80))
   if (!keep.originalPath) await backend.writeFile(photo.originalPath, await toWebp(original, 70))
   return photo
 }

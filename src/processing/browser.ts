@@ -64,9 +64,10 @@ export function resize(pixels: Pixels, longSide: number): Pixels {
   return out
 }
 
-/** Uses its own encoder, because iPhone Safari cannot be relied on to make WebP files. */
+/** Uses its own encoder, because iPhone Safari cannot be relied on to make WebP files. `exact` keeps the hidden pixels as they
+ *  are: otherwise the encoder makes up its own, and a rim of the old background comes back (see `spreadColor`). */
 export async function toWebp(pixels: Pixels, quality: number): Promise<Blob> {
-  return new Blob([await encodeWebp(imageData(pixels), { quality })], { type: 'image/webp' })
+  return new Blob([await encodeWebp(imageData(pixels), { quality, exact: 1 })], { type: 'image/webp' })
 }
 
 /** The picture sent for labeling: only the cut-out, on a flat background. */

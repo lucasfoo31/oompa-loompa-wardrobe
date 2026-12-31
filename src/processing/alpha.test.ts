@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { type Pixels, alphaBounds, hasTransparency, padCrop, trimEdge } from './alpha'
+import { type Pixels, alphaBounds, hasTransparency, padCrop, trimEdge, spreadColor } from './alpha'
 import { block, solid } from '../test/pixels'
 
 test('finds the box around the visible part', () => {
@@ -133,4 +133,14 @@ test('a chain broken into short pieces stays, on its own and beside a pendant', 
 test('a strap that is interrupted for a moment stays, right up to its loose end', () => {
   const alpha = trimmed(draw(600, 600, (x, y) => (x >= 50 && x < 550 && y >= 200 && y < 550) || (x >= 300 && x < 303 && y >= 170 && y < 200 && (y < 180 || y >= 185))))
   for (let y = 170; y < 180; y++) expect(alpha(301, y), `row ${y}`).toBe(255)
+})
+
+test('hidden pixels beside the cloth take its color, so nothing of the old background comes through when a picture is made smaller', () => {
+  const img = block(40, 40, { x: 15, y: 15, w: 10, h: 10 })
+  for (let i = 0; i < 1600; i++) if (!img.data[i * 4 + 3]) img.data.set([63, 163, 77, 0], i * 4)
+  const out = spreadColor(img)
+  expect([...out.data.slice((20 * 40 + 14) * 4, (20 * 40 + 14) * 4 + 4)]).toEqual([200, 100, 50, 0])
+  expect([...out.data.slice((20 * 40 + 8) * 4, (20 * 40 + 8) * 4 + 4)]).toEqual([200, 100, 50, 0])
+  expect([...out.data.slice((20 * 40 + 20) * 4, (20 * 40 + 20) * 4 + 4)]).toEqual([200, 100, 50, 255])
+  expect([...img.data.slice((20 * 40 + 14) * 4, (20 * 40 + 14) * 4 + 4)]).toEqual([63, 163, 77, 0]) // the picture it was given stays as it was
 })
